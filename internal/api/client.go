@@ -260,18 +260,21 @@ func (c Client) ReadGame(ctx context.Context, id string) (json.RawMessage, error
 	return c.CallTool(ctx, "read_game", map[string]any{"id": id})
 }
 
-// Kept is keep_suggestions's answer.
+// Kept is keep_suggestions's answer: KeptBy is the signed-in user that kept
+// them, ApprovedBy the login named as who approved keeping them.
 type Kept struct {
-	ID     string `json:"id"`
-	Kept   []int  `json:"kept"`
-	KeptBy string `json:"keptBy"`
-	KeptAt string `json:"keptAt"`
+	ID         string `json:"id"`
+	Kept       []int  `json:"kept"`
+	KeptBy     string `json:"keptBy"`
+	ApprovedBy string `json:"approvedBy"`
+	KeptAt     string `json:"keptAt"`
 }
 
-// KeepSuggestions marks a game's review suggestions kept.
-func (c Client) KeepSuggestions(ctx context.Context, id string, numbers []int) (Kept, error) {
+// KeepSuggestions marks a game's review suggestions kept, approved by the
+// login approvedBy (the API stores it in approved_by, beside kept_by).
+func (c Client) KeepSuggestions(ctx context.Context, id string, numbers []int, approvedBy string) (Kept, error) {
 	var k Kept
-	err := c.call(ctx, "keep_suggestions", map[string]any{"id": id, "suggestions": numbers}, &k)
+	err := c.call(ctx, "keep_suggestions", map[string]any{"id": id, "suggestions": numbers, "approvedBy": approvedBy}, &k)
 	return k, err
 }
 

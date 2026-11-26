@@ -320,6 +320,14 @@ func gamesShow(ctx context.Context, c api.Client, args []string, out io.Writer) 
 				ProposedWording string `json:"proposedWording"`
 			} `json:"suggestions"`
 		} `json:"review"`
+		// Kept: the kept suggestions, each with who kept it (the signed-in
+		// user) and who approved it (null when kept before approved_by existed).
+		Kept []struct {
+			Suggestion int     `json:"suggestion"`
+			KeptBy     *string `json:"keptBy"`
+			ApprovedBy *string `json:"approvedBy"`
+			KeptAt     *string `json:"keptAt"`
+		} `json:"kept"`
 		Files string `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &g); err != nil {
@@ -355,8 +363,19 @@ func gamesShow(ctx context.Context, c api.Client, args []string, out io.Writer) 
 	}
 	if len(g.Review.Suggestions) > 0 {
 		fmt.Fprintln(out, "\nSuggestions (keep with `timewalk games keep <id> <numbers> --by <login>`)")
+		orDash := func(p *string) string {
+			if p == nil || *p == "" {
+				return "-"
+			}
+			return *p
+		}
 		for i, s := range g.Review.Suggestions {
 			fmt.Fprintf(out, "  %d. %s / %s (%s)\n     %s\n     Proposed: %s\n", i+1, s.Deck, s.Section, s.Kind, s.WhatHappened, s.ProposedWording)
+			for _, k := range g.Kept {
+				if k.Suggestion == i+1 {
+					fmt.Fprintf(out, "     Kept: approved by %s, kept by %s at %s\n", orDash(k.ApprovedBy), orDash(k.KeptBy), orDash(k.KeptAt))
+				}
+			}
 		}
 	}
 	return nil
@@ -387,7 +406,7 @@ func gamesKeep(ctx context.Context, c api.Client, args []string, out io.Writer) 
 	if len(numbers) == 0 {
 		return errors.New(usage)
 	}
-	k, err := c.KeepSuggestions(ctx, pos[0], numbers)
+	k, err := c.KeepSuggestions(ctx, pos[0], numbers, by)
 	if err != nil {
 		return err
 	}
@@ -395,9 +414,6 @@ func gamesKeep(ctx context.Context, c api.Client, args []string, out io.Writer) 
 	for i, n := range k.Kept {
 		nums[i] = strconv.Itoa(n)
 	}
-	fmt.Fprintf(out, "Kept suggestion %s of %s, by %s at %s.\n", strings.Join(nums, ", "), k.ID, by, k.KeptAt)
-	if k.KeptBy != by {
-		fmt.Fprintf(out, "The API records who kept them as the signed-in user, %s.\n", k.KeptBy)
-	}
+	fmt.Fprintf(out, "Kept suggestion %s of %s: approved by %s, kept by %s at %s.\n", strings.Join(nums, ", "), k.ID, k.ApprovedBy, k.KeptBy, k.KeptAt)
 	return nil
 }
