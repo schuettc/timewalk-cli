@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -42,5 +44,17 @@ func TestWhoamiSendsTheBearerToken(t *testing.T) {
 		if id.UserID != "user_123" || id.Writer != writer || id.Reader == writer {
 			t.Errorf("%s: whoami = %+v", token, id)
 		}
+	}
+}
+
+func TestA401IsARefusalNamingTheTool(t *testing.T) {
+	srv := fakeAPI(t)
+	_, err := Client{URL: srv.URL, Token: ""}.CallTool(context.Background(), "whoami", nil)
+	var refused *Refused
+	if !errors.As(err, &refused) {
+		t.Fatalf("err = %v, want a *Refused", err)
+	}
+	if refused.Tool != "whoami" || refused.Status != http.StatusUnauthorized || !strings.Contains(refused.Message, "timewalk login") {
+		t.Errorf("refused = %+v", refused)
 	}
 }

@@ -15,10 +15,11 @@ import (
 
 const (
 	GroupAccount = "Account"
+	GroupGames   = "Games"
 	GroupMisc    = "Maintenance"
 )
 
-var groupOrder = []string{GroupAccount, GroupMisc}
+var groupOrder = []string{GroupAccount, GroupGames, GroupMisc}
 
 // Command is one entry in the CLI's surface.
 type Command struct {
@@ -66,6 +67,19 @@ func Commands() []Command {
 				"(removed again by the next good check). It uses token.json, never TIMEWALK_TOKEN.",
 			Group: GroupAccount,
 			Run:   runStatus,
+		},
+		{
+			Name:    "games",
+			Summary: "Upload, search, show and keep games in the game store",
+			Usage:   "timewalk games upload|search|show|keep ...",
+			Detail: gamesUsage + "\n\n" +
+				"upload sends a game's folder (game.json, and review.json when there is one)\n" +
+				"and records it; running it again replaces the game's rows. search runs one\n" +
+				"SELECT or WITH over the game tables and prints at most 200 rows with the bytes\n" +
+				"scanned. show prints a game and its review. keep marks review suggestions\n" +
+				"kept (numbered from 1, as show lists them). --json prints the API's JSON as sent.",
+			Group: GroupGames,
+			Run:   runGames,
 		},
 		{
 			Name:    "version",
