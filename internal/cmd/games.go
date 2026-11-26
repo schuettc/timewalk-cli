@@ -110,10 +110,6 @@ func splitFlags(args []string, allowJSON, allowBy bool) (pos []string, asJSON bo
 	return pos, asJSON, by, nil
 }
 
-// uploadFiles are the files upload sends: presign_game_upload's defaults.
-// review.json is optional (record_game records a game without one).
-var uploadFiles = []string{"game.json", "review.json"}
-
 func gamesUpload(ctx context.Context, c api.Client, args []string, out io.Writer) error {
 	pos, _, _, err := splitFlags(args, false, false)
 	if err != nil {
@@ -137,10 +133,16 @@ func gamesUpload(ctx context.Context, c api.Client, args []string, out io.Writer
 	if game.ID == "" || game.Snapshot == "" {
 		return fmt.Errorf("%s: game.json has no id or snapshot", dir)
 	}
+	// The store keeps the whole game folder (transcripts, readout, logs), not
+	// only the two files record_game reads; subfolders are not part of a game.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
 	var files []string
-	for _, name := range uploadFiles {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			files = append(files, name)
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			files = append(files, e.Name())
 		}
 	}
 

@@ -185,7 +185,11 @@ func gameFolder(t *testing.T) string {
 	}
 	write("game.json", `{"id":"20261125T2244Z-55cd14","snapshot":"extended-oath-trix","turns":9}`)
 	write("review.json", `{"summary":"Oath landed on turn 3.","turningPoints":[],"suggestions":[]}`)
-	write("match.log", "not uploaded")
+	write("match.log", "the runner's log")
+	write("transcript-seat1.jsonl", `{"turn":1}`)
+	if err := os.Mkdir(filepath.Join(dir, "scratch"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 
@@ -199,7 +203,7 @@ func TestUploadPutsEveryFileThenRecords(t *testing.T) {
 	if err := Run([]string{"games", "upload", dir}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, name := range []string{"game.json", "review.json"} {
+	for _, name := range []string{"game.json", "review.json", "match.log", "transcript-seat1.jsonl"} {
 		want, _ := os.ReadFile(filepath.Join(dir, name))
 		got, ok := s3.objects["/games/extended-oath-trix/20261125T2244Z-55cd14/"+name]
 		if !ok || !bytes.Equal(got, want) {
