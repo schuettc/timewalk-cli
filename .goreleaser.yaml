@@ -1,0 +1,48 @@
+version: 2
+project_name: timewalk
+
+builds:
+  - id: timewalk
+    main: .
+    binary: timewalk
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    ignore:
+      - {goos: windows, goarch: arm64}
+    # The channel's values come from release/<channel>.conf, which release.yml
+    # appends to the environment for the tag's channel. To build locally:
+    #   set -a; . release/stable.conf; set +a; goreleaser build --snapshot --clean
+    ldflags:
+      - -s -w
+      - -X github.com/schuettc/timewalk-cli/internal/buildinfo.Version={{.Version}}
+      - -X github.com/schuettc/timewalk-cli/internal/buildinfo.Channel={{ .Env.TIMEWALK_CHANNEL }}
+      - -X github.com/schuettc/timewalk-cli/internal/buildinfo.Issuer={{ .Env.TIMEWALK_ISSUER }}
+      - -X github.com/schuettc/timewalk-cli/internal/buildinfo.ClientID={{ .Env.TIMEWALK_CLIENT_ID }}
+      - -X github.com/schuettc/timewalk-cli/internal/buildinfo.APIURL={{ .Env.TIMEWALK_API_URL }}
+
+archives:
+  - formats: [binary]
+    name_template: "timewalk_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# macOS signing and notarization with quill, on the shared Developer ID (the
+# same QUILL_* secrets as lwc-cli and bettor-help-cli). Gated on the secret:
+# with QUILL_SIGN_P12 unset the darwin binaries ship unsigned instead of the
+# release failing, and adding the secrets turns notarization on with no change.
+notarize:
+  macos:
+    - enabled: '{{ ne .Env.QUILL_SIGN_P12 "" }}'
+      sign:
+        certificate: "{{ .Env.QUILL_SIGN_P12 }}"
+        password: "{{ .Env.QUILL_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.QUILL_NOTARY_ISSUER }}"
+        key_id: "{{ .Env.QUILL_NOTARY_KEY_ID }}"
+        key: "{{ .Env.QUILL_NOTARY_KEY }}"
+
+# Releases are published to get.timewalk.gg, not GitHub Releases.
+release:
+  disable: true

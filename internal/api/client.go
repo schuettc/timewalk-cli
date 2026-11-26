@@ -1,0 +1,287 @@
+// Package api calls the timewalk API, a remote MCP server, over streamable
+// HTTP with the caller's bearer token.
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/schuettc/timewalk-cli/internal/buildinfo"
+)
+
+// Client is one call's connection settings.
+type Client struct {
+	URL   string
+	Token string
+	// HTTP is the base client; nil uses one with a 60s timeout.
+	HTTP *http.Client
+}
+
+// CallTool connects, calls one tool and returns its result: the structured
+// content when there is some, else the text (as JSON when it parses).
+func (c Client) CallTool(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
+	base := c.HTTP
+	if base == nil {
+		base = &http.Client{Timeout: 60 * time.Second}
+	}
+	httpClient := *base
+	rt := httpClient.Transport
+	if rt == nil {
+		rt = http.DefaultTransport
+	}
+	seen := &refusal{}
+	httpClient.Transport = bearer{base: rt, token: c.Token, seen: seen}
+
+	transport := &mcp.StreamableClientTransport{
+		Endpoint:   c.URL,
+		HTTPClient: &httpClient,
+		// The API is stateless (one Lambda answer per request): no stream to keep open.
+		DisableStandaloneSSE: true,
+		MaxRetries:           -1,
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "timewalk-cli", Version: buildinfo.Version}, nil)
+	session, err := client.Connect(ctx, transport, nil)
+	if err != nil {
+		if r := seen.get(name); r != nil {
+			return nil, r
+		}
+		return nil, fmt.Errorf("connect to %s: %w", c.URL, err)
+	}
+	defer session.Close()
+
+	if args == nil {
+		args = map[string]any{}
+	}
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		if r := seen.get(name); r != nil {
+			return nil, r
+		}
+		if notOffered(name, err.Error()) {
+			return nil, &Refused{Tool: name, Message: err.Error()}
+		}
+		return nil, fmt.Errorf("call %s: %w", name, err)
+	}
+	text := resultText(res)
+	if res.IsError {
+		if notOffered(name, text) {
+			return nil, &Refused{Tool: name, Message: text}
+		}
+		return nil, fmt.Errorf("%s: %s", name, text)
+	}
+	if res.StructuredContent != nil {
+		return json.Marshal(res.StructuredContent)
+	}
+	if json.Valid([]byte(text)) {
+		return json.RawMessage(text), nil
+	}
+	return json.Marshal(text)
+}
+
+func resultText(res *mcp.CallToolResult) string {
+	var parts []string
+	for _, c := range res.Content {
+		if t, ok := c.(*mcp.TextContent); ok {
+			parts = append(parts, t.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// Identity is whoami's answer: who the token is for and its lists.
+type Identity struct {
+	UserID string `json:"userId"`
+	Writer bool   `json:"writer"`
+	Reader bool   `json:"reader"`
+}
+
+// Whoami calls the API's whoami tool.
+func (c Client) Whoami(ctx context.Context) (Identity, error) {
+	raw, err := c.CallTool(ctx, "whoami", nil)
+	if err != nil {
+		return Identity{}, err
+	}
+	var id Identity
+	if err := json.Unmarshal(raw, &id); err != nil {
+		return Identity{}, fmt.Errorf("whoami answered %s: %w", raw, err)
+	}
+	return id, nil
+}
+
+// Refused is the API turning a call down: an HTTP 401 (no or bad token) or
+// 403 (not on the allowlist), or a tool it doesn't offer this caller (a
+// writers' tool called by a reader isn't registered for them; Status is 0).
+type Refused struct {
+	Tool    string
+	Status  int
+	Message string
+}
+
+func (r *Refused) Error() string {
+	if r.Status == 0 {
+		return fmt.Sprintf("timewalk refused %s: the API does not offer it to you (%s); uploading and keeping are for writers only", r.Tool, r.Message)
+	}
+	return fmt.Sprintf("timewalk refused %s: %d %s: %s", r.Tool, r.Status, http.StatusText(r.Status), r.Message)
+}
+
+// IsRefused reports whether err is the API refusing a call.
+func IsRefused(err error) (*Refused, bool) {
+	var r *Refused
+	ok := errors.As(err, &r)
+	return r, ok
+}
+
+// notOffered is the TypeScript SDK's answer to a tool the server didn't
+// register for this caller: "Tool <name> not found" (as an error result or a
+// JSON-RPC error, depending on the SDK version).
+func notOffered(name, text string) bool {
+	return strings.Contains(strings.ToLower(text), strings.ToLower("tool "+name+" not found"))
+}
+
+// refusal keeps the first 401 or 403 the transport saw, with its body, since
+// the go-sdk's error carries only the status text.
+type refusal struct {
+	mu      sync.Mutex
+	status  int
+	message string
+}
+
+func (r *refusal) set(status int, body []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.status != 0 {
+		return
+	}
+	r.status = status
+	r.message = strings.TrimSpace(string(body))
+	var e struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &e) == nil && e.Error != "" {
+		r.message = e.Error
+	}
+}
+
+func (r *refusal) get(tool string) *Refused {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.status == 0 {
+		return nil
+	}
+	return &Refused{Tool: tool, Status: r.status, Message: r.message}
+}
+
+type bearer struct {
+	base  http.RoundTripper
+	token string
+	seen  *refusal
+}
+
+func (b bearer) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	if b.token != "" {
+		req.Header.Set("Authorization", "Bearer "+b.token)
+	}
+	resp, err := b.base.RoundTrip(req)
+	if err == nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		resp.Body.Close()
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+		b.seen.set(resp.StatusCode, body)
+	}
+	return resp, err
+}
+
+// The games tools. Each answer's shape is the one timewalk-table's
+// cloud/src/tools returns as JSON text.
+
+// Presigned is presign_game_upload's answer: a PUT link per file name.
+type Presigned struct {
+	URLs             map[string]string `json:"urls"`
+	ExpiresInSeconds int               `json:"expiresInSeconds"`
+	Folder           string            `json:"folder"`
+}
+
+// PresignGameUpload asks for PUT links for the named files of a game.
+func (c Client) PresignGameUpload(ctx context.Context, id, snapshot string, files []string) (Presigned, error) {
+	var p Presigned
+	err := c.call(ctx, "presign_game_upload", map[string]any{"id": id, "snapshot": snapshot, "files": files}, &p)
+	return p, err
+}
+
+// Recorded is record_game's answer: rows written per table.
+type Recorded struct {
+	ID           string         `json:"id"`
+	Snapshot     string         `json:"snapshot"`
+	Rows         map[string]int `json:"rows"`
+	BytesScanned int64          `json:"bytesScanned"`
+}
+
+// RecordGame records an uploaded game, replacing any rows it had.
+func (c Client) RecordGame(ctx context.Context, id, snapshot string) (Recorded, error) {
+	var r Recorded
+	err := c.call(ctx, "record_game", map[string]any{"id": id, "snapshot": snapshot}, &r)
+	return r, err
+}
+
+// SearchResult is search_games's answer. A null value is a nil pointer.
+type SearchResult struct {
+	Columns      []string             `json:"columns"`
+	Rows         []map[string]*string `json:"rows"`
+	RowCount     int                  `json:"rowCount"`
+	Truncated    bool                 `json:"truncated"`
+	BytesScanned int64                `json:"bytesScanned"`
+}
+
+// SearchGames runs one read-only statement; raw is the tool's JSON as sent.
+func (c Client) SearchGames(ctx context.Context, sql string) (res SearchResult, raw json.RawMessage, err error) {
+	raw, err = c.CallTool(ctx, "search_games", map[string]any{"sql": sql})
+	if err != nil {
+		return res, nil, err
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return res, raw, fmt.Errorf("search_games answered %.200s: %w", raw, err)
+	}
+	return res, raw, nil
+}
+
+// ReadGame returns read_game's JSON as sent: {game, review, files}.
+func (c Client) ReadGame(ctx context.Context, id string) (json.RawMessage, error) {
+	return c.CallTool(ctx, "read_game", map[string]any{"id": id})
+}
+
+// Kept is keep_suggestions's answer.
+type Kept struct {
+	ID     string `json:"id"`
+	Kept   []int  `json:"kept"`
+	KeptBy string `json:"keptBy"`
+	KeptAt string `json:"keptAt"`
+}
+
+// KeepSuggestions marks a game's review suggestions kept.
+func (c Client) KeepSuggestions(ctx context.Context, id string, numbers []int) (Kept, error) {
+	var k Kept
+	err := c.call(ctx, "keep_suggestions", map[string]any{"id": id, "suggestions": numbers}, &k)
+	return k, err
+}
+
+func (c Client) call(ctx context.Context, name string, args map[string]any, into any) error {
+	raw, err := c.CallTool(ctx, name, args)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw, into); err != nil {
+		return fmt.Errorf("%s answered %.200s: %w", name, raw, err)
+	}
+	return nil
+}
