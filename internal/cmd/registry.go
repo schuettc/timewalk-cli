@@ -82,6 +82,18 @@ func Commands() []Command {
 			Run:   runGames,
 		},
 		{
+			Name:    "update",
+			Summary: "Update timewalk to the newest release",
+			Usage:   "timewalk update [--channel stable|dev] [--check]",
+			Detail: "Reads the channel's manifest at https://get.timewalk.gg (latest.json, or\n" +
+				"dev/latest.json), downloads this platform's binary, checks its SHA-256 and\n" +
+				"swaps it in. --check only says whether an update is available. --channel\n" +
+				"switches channel and is remembered in ~/.timewalk/config.json; stable is\n" +
+				"the default.",
+			Group: GroupMisc,
+			Run:   runUpdate,
+		},
+		{
 			Name:    "version",
 			Aliases: []string{"--version", "-v"},
 			Summary: "Print the version of timewalk you're running",

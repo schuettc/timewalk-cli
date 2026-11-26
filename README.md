@@ -2,6 +2,16 @@
 
 The `timewalk` command: sign in to timewalk, upload and search games.
 
+## Install
+
+```sh
+curl -fsSL https://get.timewalk.gg | sh          # macOS, Linux
+iwr https://get.timewalk.gg/install.ps1 -useb | iex   # Windows
+timewalk update                                  # the newest release
+```
+
+Releases, channels and the repo settings they need: [docs/releasing.md](docs/releasing.md).
+
 ## Sign-in
 
 ```sh
@@ -36,4 +46,5 @@ Each release bakes its channel's values in with `-ldflags -X` on
 - `internal/cmd`: the command registry (`registry.go`), one file per command.
 - `internal/auth`: Clerk sign-in (PKCE loopback, device code), the token file and its refresh.
 - `internal/api`: calls the timewalk API's MCP tools with the bearer token.
+- `internal/update`: `timewalk update`, from the channel's manifest on get.timewalk.gg.
 - `internal/buildinfo`: the values set at build time.

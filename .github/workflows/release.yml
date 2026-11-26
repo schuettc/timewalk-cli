@@ -1,0 +1,151 @@
+name: release
+
+# The release role's trust policy (timewalk's TimewalkGet stack) only lets
+# refs/tags/v* assume it, so this workflow runs on those tags only. Any other
+# trigger would fail at the AWS credentials step.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  release:
+    runs-on: ubuntu-latest # quill signs and notarizes the darwin binaries from Linux
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # goreleaser reads the tag from history
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Derive version and channel
+        id: version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"       # v0.2.0-dev.1
+          VERSION="${TAG#v}"                   # 0.2.0-dev.1
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          # -dev.N versions publish to the dev channel only; any other
+          # version publishes to both channels.
+          if [[ "$VERSION" =~ -dev\. ]]; then
+            CHANNEL=dev
+          else
+            CHANNEL=stable
+          fi
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          # The channel's issuer, client id and API URL, for goreleaser's ldflags.
+          grep -E '^TIMEWALK_[A-Z_]+=' "release/${CHANNEL}.conf" >> "$GITHUB_ENV"
+
+      - name: Check the release settings
+        env:
+          BUCKET: ${{ vars.GET_BUCKET_NAME }}
+          DISTRIBUTION_ID: ${{ vars.GET_DISTRIBUTION_ID }}
+          ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_RELEASE }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "$BUCKET" ] || missing="$missing vars.GET_BUCKET_NAME"
+          [ -n "$DISTRIBUTION_ID" ] || missing="$missing vars.GET_DISTRIBUTION_ID"
+          [ -n "$ROLE_ARN" ] || missing="$missing secrets.AWS_ROLE_ARN_RELEASE"
+          if [ -n "$missing" ]; then
+            echo "error: not set:$missing (TimewalkGet's outputs; see docs/releasing.md)" >&2
+            exit 1
+          fi
+          if [ "$TIMEWALK_CLIENT_ID" = "TBD" ]; then
+            echo "::warning::release/${{ steps.version.outputs.channel }}.conf still has TIMEWALK_CLIENT_ID=TBD; sign-in will not work in this build"
+          fi
+
+      - name: Run goreleaser
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> 2"
+          args: release --clean
+        env:
+          # Apple signing and notarization. Until QUILL_SIGN_P12 is set,
+          # .goreleaser.yaml's notarize gate is off and darwin ships unsigned.
+          QUILL_SIGN_P12: ${{ secrets.QUILL_SIGN_P12 }}
+          QUILL_SIGN_PASSWORD: ${{ secrets.QUILL_SIGN_PASSWORD }}
+          QUILL_NOTARY_ISSUER: ${{ secrets.QUILL_NOTARY_ISSUER }}
+          QUILL_NOTARY_KEY_ID: ${{ secrets.QUILL_NOTARY_KEY_ID }}
+          QUILL_NOTARY_KEY: ${{ secrets.QUILL_NOTARY_KEY }}
+
+      - name: Build update manifest
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ./scripts/make-manifest.sh "$VERSION" dist/checksums.txt > /tmp/latest.json
+          cat /tmp/latest.json
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_RELEASE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload binaries
+        env:
+          BUCKET: ${{ vars.GET_BUCKET_NAME }}
+        run: |
+          set -euo pipefail
+          # Binaries upload under their versioned names whatever the channel;
+          # only the manifest is per channel. goreleaser keeps binary-format
+          # artifacts in per-platform folders, so the name -> path map comes
+          # from dist/artifacts.json. Zero uploads is a failure.
+          count=0
+          while IFS=$'\t' read -r name path; do
+            aws s3 cp "$path" "s3://${BUCKET}/${name}"
+            count=$((count + 1))
+          done < <(jq -r '.[] | select(.type == "Binary" and (.name | startswith("timewalk_"))) | [.name, .path] | @tsv' dist/artifacts.json)
+          if [ "$count" -eq 0 ]; then
+            echo "error: no versioned timewalk_* binaries in dist/artifacts.json — nothing uploaded" >&2
+            jq -r '.[] | .type + " " + .name' dist/artifacts.json >&2
+            exit 1
+          fi
+          echo "uploaded $count binaries"
+
+      - name: Upload install scripts
+        env:
+          BUCKET: ${{ vars.GET_BUCKET_NAME }}
+        run: |
+          set -euo pipefail
+          aws s3 cp scripts/install.sh "s3://${BUCKET}/install.sh" --content-type "text/x-shellscript"
+          aws s3 cp scripts/install.ps1 "s3://${BUCKET}/install.ps1" --content-type "text/plain"
+
+      - name: Publish manifest per channel
+        env:
+          BUCKET: ${{ vars.GET_BUCKET_NAME }}
+          CHANNEL: ${{ steps.version.outputs.channel }}
+        run: |
+          set -euo pipefail
+          # dev/latest.json always moves; latest.json (stable) only for a
+          # version without -dev., so a dev release never replaces stable.
+          aws s3 cp /tmp/latest.json "s3://${BUCKET}/dev/latest.json" --content-type application/json
+          if [ "$CHANNEL" = "stable" ]; then
+            aws s3 cp /tmp/latest.json "s3://${BUCKET}/latest.json" --content-type application/json
+          fi
+
+      - name: Invalidate CloudFront cache
+        env:
+          DISTRIBUTION_ID: ${{ vars.GET_DISTRIBUTION_ID }}
+        run: |
+          set -euo pipefail
+          aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/latest.json" "/dev/latest.json" "/install.sh" "/install.ps1" "/"
