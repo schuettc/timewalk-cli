@@ -64,7 +64,9 @@ type fakeGamesAPI struct {
 	status   int
 	writer   bool
 	readGame string
-	srv      *httptest.Server
+	// keep is the last keep_suggestions call's arguments.
+	keep map[string]any
+	srv  *httptest.Server
 }
 
 func textResult(v any) *mcp.CallToolResult {
@@ -129,6 +131,16 @@ func newFakeGamesAPI(t *testing.T, s3 *fakeS3) *fakeGamesAPI {
 				urls[name] = s3.srv.URL + "/" + folder + name + "?X-Amz-Signature=abc&X-Amz-Expires=900"
 			}
 			return textResult(map[string]any{"urls": urls, "expiresInSeconds": 900, "folder": folder}), nil, nil
+		})
+		mcp.AddTool(server, &mcp.Tool{Name: "keep_suggestions"}, func(_ context.Context, _ *mcp.CallToolRequest, in map[string]any) (*mcp.CallToolResult, any, error) {
+			note("keep_suggestions")
+			f.mu.Lock()
+			f.keep = in
+			f.mu.Unlock()
+			return textResult(map[string]any{
+				"id": in["id"], "kept": in["suggestions"], "keptBy": "user_runner",
+				"approvedBy": in["approvedBy"], "keptAt": "2026-11-26T10:00:00.000Z",
+			}), nil, nil
 		})
 		mcp.AddTool(server, &mcp.Tool{Name: "record_game"}, func(_ context.Context, _ *mcp.CallToolRequest, in gameArgs) (*mcp.CallToolResult, any, error) {
 			note("record_game")
@@ -311,5 +323,77 @@ func TestShowJSONPassesTheToolsJSONThrough(t *testing.T) {
 	}
 	if got := strings.TrimSuffix(out.String(), "\n"); got != api.readGame {
 		t.Errorf("show --json printed\n%s\nwant\n%s", got, api.readGame)
+	}
+}
+
+func TestKeepSendsByAsTheApprover(t *testing.T) {
+	api := newFakeGamesAPI(t, newFakeS3(t))
+	useGamesAPI(t, api)
+	var out bytes.Buffer
+	if err := Run([]string{"games", "keep", "20261125T2244Z-55cd14", "1,3", "--by", "schuettc"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	got, _ := json.Marshal(api.keep)
+	if want := `{"approvedBy":"schuettc","id":"20261125T2244Z-55cd14","suggestions":[1,3]}`; string(got) != want {
+		t.Errorf("keep_suggestions got %s, want %s", got, want)
+	}
+	for _, want := range []string{"Kept suggestion 1, 3 of 20261125T2244Z-55cd14", "approved by schuettc", "kept by user_runner"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("keep printed %q, missing %q", out.String(), want)
+		}
+	}
+	if strings.Contains(out.String(), "records who kept them") {
+		t.Errorf("keep still prints the kept_by note: %q", out.String())
+	}
+}
+
+func TestKeepWithoutByIsRefusedLocally(t *testing.T) {
+	api := newFakeGamesAPI(t, newFakeS3(t))
+	useGamesAPI(t, api)
+	for _, args := range [][]string{
+		{"games", "keep", "20261125T2244Z-55cd14", "1"},
+		{"games", "keep", "20261125T2244Z-55cd14", "1", "--by", ""},
+	} {
+		err := Run(args, &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), "--by <login>") {
+			t.Errorf("%v: err = %v, want the usage naming --by", args, err)
+		}
+	}
+	if len(api.calls) != 0 {
+		t.Errorf("keep without --by called the API: %v", api.calls)
+	}
+}
+
+func TestShowPrintsWhoApprovedBesideWhoKept(t *testing.T) {
+	api := newFakeGamesAPI(t, newFakeS3(t))
+	api.readGame = `{"game":{"game_id":"20261125T2244Z-55cd14","snapshot":"extended-oath-trix"},` +
+		`"review":{"summary":"s","turningPoints":[],"suggestions":[` +
+		`{"deck":"sligh","section":"Mulligans","kind":"mistake","whatHappened":"w1","proposedWording":"p1"},` +
+		`{"deck":"sligh","section":"Combat","kind":"mistake","whatHappened":"w2","proposedWording":"p2"},` +
+		`{"deck":"oath","section":"Oath","kind":"playbook-silent","whatHappened":"w3","proposedWording":"p3"}]},` +
+		`"kept":[{"suggestion":1,"keptBy":"user_runner","approvedBy":"schuettc","keptAt":"2026-11-26T10:00:00.000Z"},` +
+		`{"suggestion":3,"keptBy":"user_old","approvedBy":null,"keptAt":"2026-11-25T09:00:00.000Z"}],` +
+		`"files":"games/extended-oath-trix/20261125T2244Z-55cd14/"}`
+	useGamesAPI(t, api)
+	var out bytes.Buffer
+	if err := Run([]string{"games", "show", "20261125T2244Z-55cd14"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	got := out.String()
+	for _, want := range []string{
+		"Kept: approved by schuettc, kept by user_runner at 2026-11-26T10:00:00.000Z",
+		"Kept: approved by -, kept by user_old at 2026-11-25T09:00:00.000Z",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("show printed\n%s\nmissing %q", got, want)
+		}
+	}
+	if strings.Count(got, "Kept:") != 2 {
+		t.Errorf("show marked %d suggestions kept, want 2:\n%s", strings.Count(got, "Kept:"), got)
+	}
+	// Suggestion 2 isn't kept: its block has no Kept line before suggestion 3's.
+	two := got[strings.Index(got, "  2. "):strings.Index(got, "  3. ")]
+	if strings.Contains(two, "Kept:") {
+		t.Errorf("suggestion 2 shows as kept:\n%s", two)
 	}
 }
