@@ -1,0 +1,141 @@
+// Package cmd is the timewalk command dispatcher.
+package cmd
+
+import (
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+)
+
+// The command registry: ONE registration site for a command's name, aliases,
+// help text, group and handler, as in lwc-cli. Adding a command without a
+// Summary, Usage and Group fails registry_test.go, so `timewalk help` cannot
+// drift from what the CLI does.
+
+const (
+	GroupAccount = "Account"
+	GroupMisc    = "Maintenance"
+)
+
+var groupOrder = []string{GroupAccount, GroupMisc}
+
+// Command is one entry in the CLI's surface.
+type Command struct {
+	Name    string
+	Aliases []string
+	// Summary is the one-liner in `timewalk help`.
+	Summary string
+	// Usage is the copy-pasteable invocation, starting "timewalk <name>".
+	Usage string
+	// Detail is optional prose shown only by `timewalk help <command>`.
+	Detail string
+	Group  string
+	Hidden bool
+	Run    func(args []string, out io.Writer) error
+}
+
+// Commands returns the full surface. Order within a group is the order here.
+func Commands() []Command {
+	return []Command{
+		{
+			Name:    "version",
+			Aliases: []string{"--version", "-v"},
+			Summary: "Print the version of timewalk you're running",
+			Usage:   "timewalk version",
+			Group:   GroupMisc,
+			Run:     runVersion,
+		},
+		{
+			Name:    "help",
+			Aliases: []string{"--help", "-h"},
+			Summary: "Show the commands, or the details of one",
+			Usage:   "timewalk help [<command>]",
+			Group:   GroupMisc,
+			Run:     runHelp,
+		},
+	}
+}
+
+// Run dispatches argv (without the program name) to its command.
+func Run(args []string, out io.Writer) error {
+	if len(args) == 0 {
+		return runHelp(nil, out)
+	}
+	c, ok := lookup(args[0])
+	if !ok {
+		return fmt.Errorf("unknown command: %s\nknown commands: %s", args[0], strings.Join(visibleNames(), ", "))
+	}
+	// -h/--help right after a command prints its help and never reaches the
+	// handler, so no handler can mistake it for an argument.
+	if len(args) > 1 && (args[1] == "-h" || args[1] == "--help") {
+		return runHelp([]string{c.Name}, out)
+	}
+	return c.Run(args[1:], out)
+}
+
+func lookup(name string) (Command, bool) {
+	for _, c := range Commands() {
+		if c.Name == name {
+			return c, true
+		}
+		for _, a := range c.Aliases {
+			if a == name {
+				return c, true
+			}
+		}
+	}
+	return Command{}, false
+}
+
+func visibleNames() []string {
+	var names []string
+	for _, c := range Commands() {
+		if !c.Hidden {
+			names = append(names, c.Name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+func runHelp(args []string, out io.Writer) error {
+	if len(args) > 0 {
+		c, ok := lookup(args[0])
+		if !ok {
+			return fmt.Errorf("unknown command: %s\nRun `timewalk help` to see what's available.", args[0])
+		}
+		fmt.Fprintf(out, "%s\n\nusage: %s\n", c.Summary, c.Usage)
+		if len(c.Aliases) > 0 {
+			fmt.Fprintf(out, "aliases: %s\n", strings.Join(c.Aliases, ", "))
+		}
+		if strings.TrimSpace(c.Detail) != "" {
+			fmt.Fprintf(out, "\n%s\n", c.Detail)
+		}
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString("timewalk: sign in to timewalk, upload and search games\n\n")
+	b.WriteString("usage: timewalk <command> [args]\n")
+	byGroup := map[string][]Command{}
+	width := 0
+	for _, c := range Commands() {
+		if c.Hidden {
+			continue
+		}
+		byGroup[c.Group] = append(byGroup[c.Group], c)
+		width = max(width, len(c.Name))
+	}
+	for _, g := range groupOrder {
+		if len(byGroup[g]) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "\n%s\n", g)
+		for _, c := range byGroup[g] {
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, c.Name, c.Summary)
+		}
+	}
+	b.WriteString("\nRun `timewalk help <command>` for details on any of these.\n")
+	_, err := io.WriteString(out, b.String())
+	return err
+}
