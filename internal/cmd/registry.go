@@ -39,6 +39,35 @@ type Command struct {
 func Commands() []Command {
 	return []Command{
 		{
+			Name:    "login",
+			Summary: "Sign in to timewalk",
+			Usage:   "timewalk login [--device]",
+			Detail: "Opens your browser to sign in and listens on 127.0.0.1:8767 for the\n" +
+				"answer. On a machine with no browser, --device prints a code to enter\n" +
+				"on any other device instead.\n\n" +
+				"The tokens are kept in ~/.timewalk/token.json, readable only by you, and\n" +
+				"renewed without asking. TIMEWALK_TOKEN, when set, is used instead.",
+			Group: GroupAccount,
+			Run:   runLogin,
+		},
+		{
+			Name:    "logout",
+			Summary: "Sign out on this machine",
+			Usage:   "timewalk logout",
+			Group:   GroupAccount,
+			Run:     runLogout,
+		},
+		{
+			Name:    "status",
+			Summary: "Show who you are signed in as, and whether you can write",
+			Usage:   "timewalk status [--check]",
+			Detail: "--check renews the sign-in when less than 18 hours are left, never opens a\n" +
+				"browser, and on failure exits non-zero and writes ~/.timewalk/check.json\n" +
+				"(removed again by the next good check). It uses token.json, never TIMEWALK_TOKEN.",
+			Group: GroupAccount,
+			Run:   runStatus,
+		},
+		{
 			Name:    "version",
 			Aliases: []string{"--version", "-v"},
 			Summary: "Print the version of timewalk you're running",
