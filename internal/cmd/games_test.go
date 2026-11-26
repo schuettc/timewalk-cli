@@ -187,6 +187,7 @@ func gameFolder(t *testing.T) string {
 	write("review.json", `{"summary":"Oath landed on turn 3.","turningPoints":[],"suggestions":[]}`)
 	write("match.log", "the runner's log")
 	write("transcript-seat1.jsonl", `{"turn":1}`)
+	write(".DS_Store", "Finder's, not the game's")
 	if err := os.Mkdir(filepath.Join(dir, "scratch"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -209,6 +210,9 @@ func TestUploadPutsEveryFileThenRecords(t *testing.T) {
 		if !ok || !bytes.Equal(got, want) {
 			t.Errorf("%s in S3 = %q, want %q", name, got, want)
 		}
+	}
+	if _, ok := s3.objects["/games/extended-oath-trix/20261125T2244Z-55cd14/.DS_Store"]; ok {
+		t.Error("a dotfile was uploaded; the server refuses dotfile names")
 	}
 	if s3.authSeen {
 		t.Error("the bearer token was sent to S3")

@@ -141,7 +141,9 @@ func gamesUpload(ctx context.Context, c api.Client, args []string, out io.Writer
 	}
 	var files []string
 	for _, e := range entries {
-		if e.Type().IsRegular() {
+		// Dotfiles (.DS_Store from Finder) aren't the game's, and the server
+		// refuses their names.
+		if e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".") {
 			files = append(files, e.Name())
 		}
 	}
