@@ -21,6 +21,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: generated API client matches api/timewalk-api.yaml
+        run: ./scripts/api-gen-check.sh
       - name: gofmt
         run: |
           unformatted=$(gofmt -l .)

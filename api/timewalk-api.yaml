@@ -1,0 +1,146 @@
+# Copied verbatim (below this header) from timewalk-table's api/timewalk-api.yaml at commit
+# 15975d24f8980fd82ec62be9b3043a1c2b9d3962 (branch hosted-play). timewalk-table is the source: change it there
+# first, copy it here again with this header's commit updated, then run `just api-gen`. `just verify`
+# fails when internal/api/httpapi/access.gen.go is not what this file generates.
+
+openapi: 3.1.0
+info:
+  title: timewalk API, plain HTTP routes
+  version: 0.1.0
+  license:
+    name: GPL-3.0-or-later
+    identifier: GPL-3.0-or-later
+  description: |
+    The timewalk API's routes beside its MCP endpoint (/mcp): a hosted game's access, for the board page
+    (https://play.timewalk.gg/g/<id>) and `timewalk watch`. Every route needs a Clerk token of any kind (the CLI's,
+    Claude's connector's or the board's session token) from a user on the writers list, and answers only the game's
+    owner (the player who started it). CORS allows the board's origin.
+
+    cloud/src/api.gen.ts is generated from this file (just cloud-api-gen) and the handler's answers are typed by it;
+    the timewalk CLI generates its client from it. Change them together.
+servers:
+  - url: https://mcp.timewalk.gg
+security:
+  - clerk: []
+paths:
+  /games/{id}/access:
+    get:
+      operationId: getGameAccess
+      summary: >-
+        A live game's MicroVM endpoint, the caller's seat and a token for it that lasts 60 minutes: the player's seat
+        for a board session token, Claude's seat for the CLI's or the connector's token.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The game's id, e.g. 20261127T1000Z-55cd14.
+          schema:
+            type: string
+            pattern: "^[0-9]{8}T[0-9]{4}Z-[0-9a-f]{6}$"
+      responses:
+        "200":
+          $ref: "#/components/responses/Access"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          description: Not on the writers list, or the game is another player's.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No live game has this id (it never ran, or it has ended).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Starting"
+  /games/live/access:
+    get:
+      operationId: getLiveGameAccess
+      summary: The same as /games/{id}/access for the caller's one live game.
+      responses:
+        "200":
+          $ref: "#/components/responses/Access"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'The caller has no live game: `{"error": "no live game"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Starting"
+components:
+  securitySchemes:
+    clerk:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Access:
+      description: The game's access.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/GameAccess"
+    Error:
+      description: Refused, with the reason.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Starting:
+      description: The game's MicroVM is being launched; try again in a few seconds (Retry-After).
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    GameAccess:
+      type: object
+      additionalProperties: false
+      required: [gameId, endpoint, seat, token, expiresAt, boardUrl, state]
+      properties:
+        gameId:
+          type: string
+        endpoint:
+          description: The MicroVM's endpoint, https://mvm-<uuid>.lambda-microvm.us-east-1.on.aws (the game server's API, api/openapi.yaml, on its port 8080).
+          type: string
+        seat:
+          description: The caller's seat in the game, 1 (Claude's) or 2 (the player's).
+          type: integer
+          enum: [1, 2]
+        token:
+          description: >-
+            The MicroVM endpoint's token for port 8080: the X-aws-proxy-auth header on HTTP, the subprotocols
+            lambda-microvms, lambda-microvms.authentication.<token> and lambda-microvms.port.8080 on the WebSocket.
+          type: string
+        expiresAt:
+          description: When the token runs out (ISO 8601), 60 minutes after it was minted; ask again before then.
+          type: string
+          format: date-time
+        boardUrl:
+          description: The game's board page, https://play.timewalk.gg/g/<id>.
+          type: string
+        state:
+          description: >-
+            The MicroVM's state: starting (being launched), running, suspended (idle; a call through the endpoint
+            wakes it) or ended (stopping; the game is being recorded).
+          type: string
+          enum: [starting, running, suspended, ended]
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
