@@ -8,7 +8,7 @@
     {
       "name": "timewalk",
       "source": "./plugins/timewalk",
-      "description": "Play Magic against Claude on the hosted timewalk board. Bundles the timewalk connector (mcp.timewalk.gg), the mod that runs `timewalk watch` and starts a turn when it is Claude's move, and the skill that teaches Claude to play its seat."
+      "description": "Play Magic against Claude on the hosted timewalk board. Bundles the timewalk connector (mcp.timewalk.gg), the mod that runs `timewalk watch` and starts a turn when it is Claude's move, and the skill that teaches Claude to play its seat. Writers also get contribute-playbook and contribute-snapshot, which draft a deck's playbook or capture a new snapshot and submit it to the maintainer for review."
     }
   ]
 }

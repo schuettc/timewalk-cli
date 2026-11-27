@@ -56,6 +56,16 @@ Set me up to play timewalk from pi. Do each step in order and tell me what you d
 
 Then ask pi for a game of timewalk. Every pi session runs the channel, and the game belongs to the session that starts it: only that session gets its moves.
 
+## Contribute snapshots and playbooks
+
+Anyone on the timewalk writers list (the list that lets you play) can write a deck's playbook or capture a new snapshot and send it to the maintainer, who reviews it and opens the pull request. You don't need the timewalk repo: the plugin's skills read its snapshots, atlas and archived sources through the timewalk tools.
+
+1. Install the plugin as for playing ([Claude Code](#play-claude-from-claude-code) or [pi](#play-claude-from-pi); in pi, fetch `plugins/timewalk/skills/contribute-playbook/SKILL.md` and `contribute-snapshot/SKILL.md` the same way as the playing skill, into `~/.pi/agent/skills/<name>/SKILL.md`).
+2. Ask Claude to draft a playbook for `<deck>` (`contribute-playbook`), or to capture a snapshot of `<format>` from `<dates>` (`contribute-snapshot`). It asks your handle once: claims from your own play are cited as yours, `[[player-<handle>]]`.
+3. Pages it reads that the archive doesn't hold yet are saved in `~/timewalk-contrib/<id>/sources/` and uploaded with the files. When you've read the draft, it submits it.
+
+`list_submissions` shows each submission's state: waiting, taken (with the pull request) or declined (with the maintainer's note).
+
 ## Notes on a game
 
 When Claude plays a move you think is wrong, say so in a note: it is kept on the game against the decision and turn the game is at, and the game's review reads it.
@@ -92,4 +102,4 @@ Each release bakes its channel's values in with `-ldflags -X` on
 - `internal/session`: which pi or Claude Code session this is, by the family's rule (`tools-common/harness`).
 - `internal/update`: `timewalk update`, from the channel's manifest on get.timewalk.gg.
 - `internal/buildinfo`: the values set at build time.
-- `.claude-plugin/marketplace.json`, `plugins/timewalk`: the Claude Code plugin (manifest, `timewalk channel` as its MCP server, mod, playing skill); `plugin_test.go` checks its wiring and runs `test/band-view.test.mjs` under node.
+- `.claude-plugin/marketplace.json`, `plugins/timewalk`: the Claude Code plugin (manifest, `timewalk channel` as its MCP server, mod, playing and contributor skills); `plugin_test.go` checks its wiring and runs `test/band-view.test.mjs` under node.
