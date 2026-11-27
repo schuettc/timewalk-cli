@@ -16,10 +16,11 @@ import (
 const (
 	GroupAccount = "Account"
 	GroupGames   = "Games"
+	GroupPlay    = "Play"
 	GroupMisc    = "Maintenance"
 )
 
-var groupOrder = []string{GroupAccount, GroupGames, GroupMisc}
+var groupOrder = []string{GroupAccount, GroupGames, GroupPlay, GroupMisc}
 
 // Command is one entry in the CLI's surface.
 type Command struct {
@@ -80,6 +81,36 @@ func Commands() []Command {
 				"kept (numbered from 1, as show lists them). --json prints the API's JSON as sent.",
 			Group: GroupGames,
 			Run:   runGames,
+		},
+		{
+			Name:    "watch",
+			Summary: "Print a line for Claude each time it is Claude's move in your live game",
+			Usage:   "timewalk watch",
+			Detail: "Asks the timewalk API for your live game and follows Claude's seat on the\n" +
+				"game's server. Each line is one JSON object, as the timewalk Claude Code\n" +
+				"plugin reads them: {\"text\": ..., \"report\": ...} when it is Claude's move or the\n" +
+				"game ends, {\"stop\": ...} when watch cannot go on (not signed in, refused).\n" +
+				"With no live game it asks again every 30 seconds and prints nothing.",
+			Group: GroupPlay,
+			Run:   runWatch,
+		},
+		{
+			Name:    "channel",
+			Summary: "The same events as watch, as a channel server for pi",
+			Usage:   "timewalk channel",
+			Detail: "A channels.tools channel server: newline-delimited JSON-RPC over stdio,\n" +
+				"pushing notifications/claude/channel with each line watch would print.\n" +
+				"pi starts it from ~/.pi/agent/channels.json.",
+			Group: GroupPlay,
+			Run:   runChannel,
+		},
+		{
+			Name:    "report",
+			Summary: "Take the timewalk plugin's reports on watch's lines (records nothing yet)",
+			Usage:   "timewalk report held|landed <token> | turn-ended | activity working|idle",
+			Group:   GroupPlay,
+			Hidden:  true,
+			Run:     runReport,
 		},
 		{
 			Name:    "update",

@@ -1,0 +1,6 @@
+# oapi-codegen's settings for internal/api/httpapi (the generator is pinned in go.mod's tool block).
+package: httpapi
+output: internal/api/httpapi/access.gen.go
+generate:
+  models: true
+  client: true

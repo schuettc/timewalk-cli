@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "timewalk": {
+      "type": "http",
+      "url": "https://mcp.timewalk.gg/mcp"
+    }
+  }
+}
