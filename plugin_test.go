@@ -8,7 +8,8 @@ import (
 )
 
 // The plugin's wiring: the marketplace lists plugins/timewalk, its mod runs
-// the timewalk binary, and its .mcp.json names the hosted connector.
+// the timewalk binary, and its .mcp.json runs `timewalk channel` over stdio,
+// which carries the API's tools with the session's header.
 func TestPluginWiring(t *testing.T) {
 	var market struct {
 		Plugins []struct{ Name, Source string }
@@ -29,11 +30,12 @@ func TestPluginWiring(t *testing.T) {
 	}
 
 	var mcp struct {
-		MCPServers map[string]struct{ Type, URL string } `json:"mcpServers"`
+		MCPServers map[string]map[string]any `json:"mcpServers"`
 	}
 	readJSON(t, "plugins/timewalk/.mcp.json", &mcp)
-	if s := mcp.MCPServers["timewalk"]; s.Type != "http" || s.URL != "https://mcp.timewalk.gg/mcp" {
-		t.Errorf(".mcp.json timewalk = %+v, want http https://mcp.timewalk.gg/mcp", s)
+	got, _ := json.Marshal(mcp.MCPServers["timewalk"])
+	if want := `{"args":["channel"],"command":"timewalk"}`; string(got) != want {
+		t.Errorf(".mcp.json timewalk = %s, want %s", got, want)
 	}
 }
 

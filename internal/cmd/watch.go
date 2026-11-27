@@ -18,13 +18,15 @@ import (
 
 	"github.com/schuettc/timewalk-cli/internal/api"
 	"github.com/schuettc/timewalk-cli/internal/auth"
+	"github.com/schuettc/timewalk-cli/internal/session"
 )
 
 // `timewalk watch` speaks the generated Claude Code mod's protocol: one JSON
 // object per line, {"text": ..., "report": <token>} to start a turn with the
 // text, or {"stop": ...} to end watch for good. `timewalk channel` pushes the
 // same lines to pi. Both follow the signed-in player's live game on Claude's
-// seat's events WebSocket on the game's MicroVM.
+// seat's events WebSocket on the game's MicroVM, for the game the harness
+// session they run in owns (internal/session); run by hand, they stop.
 
 const (
 	// noGameEvery is how often watch asks again while there is no live game,
@@ -83,8 +85,12 @@ type watcher struct {
 }
 
 var (
-	errRenew = errors.New("token due for renewal")
-	errEnded = errors.New("game ended")
+	// errNoSession is a watcher run outside pi and Claude Code: no session owns a game it could follow.
+	errNoSession = errors.New("no harness session")
+	errRenew     = errors.New("token due for renewal")
+	errEnded     = errors.New("game ended")
+	// errMoved is the game no longer being this session's: another session took it over.
+	errMoved = errors.New("game moved to another session")
 )
 
 // run follows the live game until ctx is done or watch must stop.
@@ -105,6 +111,9 @@ func (w *watcher) run(ctx context.Context) error {
 		var wait time.Duration
 		switch r, refused := api.IsRefused(err); {
 		case err == nil:
+		case errors.Is(err, errNoSession):
+			w.emit(watchLine{Stop: "timewalk watch needs a pi or Claude Code session: run it from one"})
+			return nil
 		case errors.Is(err, auth.ErrNotSignedIn):
 			w.emit(watchLine{Stop: "timewalk is not signed in: run `timewalk login`, then start a new session"})
 			return nil
@@ -130,7 +139,7 @@ func (w *watcher) run(ctx context.Context) error {
 			case errors.Is(err, errRenew):
 				lost = lostFirst
 				continue
-			case errors.Is(err, errEnded):
+			case errors.Is(err, errEnded), errors.Is(err, errMoved):
 				lost = lostFirst
 				wait = noGameEvery
 			default:
@@ -193,39 +202,48 @@ func (w *watcher) follow(ctx context.Context, a api.GameAccess) error {
 			if m.err != nil {
 				return m.err
 			}
-			if w.handle(a.GameId, m.data) {
-				return errEnded
+			if err := w.handle(ctx, a.GameId, m.data); err != nil {
+				return err
 			}
 		}
 	}
 }
 
-// handle prints what one event says, if anything, and reports whether the game ended.
-func (w *watcher) handle(game string, data []byte) bool {
+// handle prints what one event says, if anything: errEnded once the game
+// ended, errMoved when the game is no longer this session's.
+func (w *watcher) handle(ctx context.Context, game string, data []byte) error {
 	var e seatEvent
 	if err := json.Unmarshal(data, &e); err != nil {
 		w.logf("timewalk watch: game %s sent %.200s: %v", game, data, err)
-		return false
+		return nil
 	}
 	if e.View.GameOver {
 		if !w.ended[game] {
 			w.ended[game] = true
 			w.emit(watchLine{Text: endText(game, e), Report: game + ".end"})
 		}
-		return true
+		return errEnded
 	}
 	if e.Decision == nil {
-		return false
+		return nil
 	}
 	if last, ok := w.told[game]; ok && last == e.Decision.ID {
-		return false
+		return nil
+	}
+	// The socket's access was checked when it opened; another session may
+	// have taken the game over since, so ask again before telling a move.
+	switch a, err := w.access(ctx); {
+	case errors.Is(err, api.ErrNoLiveGame), err == nil && a.GameId != game:
+		return errMoved
+	case err != nil:
+		return err
 	}
 	w.told[game] = e.Decision.ID
 	w.emit(watchLine{
 		Text:   fmt.Sprintf("timewalk: your move in game %s (%s). Call next_decision for game %s, then choose.", game, where(e), game),
 		Report: fmt.Sprintf("%s.%d", game, e.Decision.ID),
 	})
-	return false
+	return nil
 }
 
 // where is the game's position in a few words: turn 3, MAIN1.
@@ -286,15 +304,19 @@ func accessURL() string {
 	return strings.TrimSuffix(strings.TrimSuffix(apiURL(), "/"), "/mcp")
 }
 
-// liveWatcher is a watcher of the signed-in player's live game.
-func liveWatcher(emit func(watchLine), log io.Writer) *watcher {
+// liveWatcher is a watcher of the signed-in player's live game that the
+// harness session named session owns; with no session it stops.
+func liveWatcher(emit func(watchLine), log io.Writer, session string) *watcher {
 	return &watcher{
 		access: func(ctx context.Context) (api.GameAccess, error) {
+			if session == "" {
+				return api.GameAccess{}, errNoSession
+			}
 			token, err := authConfig().AccessToken(ctx)
 			if err != nil {
 				return api.GameAccess{}, err
 			}
-			return api.AccessClient{URL: accessURL(), Token: token}.LiveGameAccess(ctx)
+			return api.AccessClient{URL: accessURL(), Token: token}.LiveGameAccess(ctx, session)
 		},
 		emit:  emit,
 		now:   time.Now,
@@ -326,5 +348,5 @@ func runWatch(args []string, out io.Writer) error {
 	}
 	ctx, cancel := signalContext()
 	defer cancel()
-	return liveWatcher(jsonLines(out), os.Stderr).run(ctx)
+	return liveWatcher(jsonLines(out), os.Stderr, session.FromEnv().ID).run(ctx)
 }

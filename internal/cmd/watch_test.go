@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -281,5 +282,104 @@ func TestWatchStopsWhenNotSignedIn(t *testing.T) {
 	}
 	if l := h.line(t); !strings.Contains(l.Stop, "timewalk login") || l.Text != "" {
 		t.Errorf("line = %+v", l)
+	}
+}
+
+// liveAPI is the API's /games/live/access, refusing with 403 so the watcher
+// stops after one ask; asked receives each ask's session.
+func liveAPI(t *testing.T) (url string, asked chan string) {
+	t.Helper()
+	asked = make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/games/live/access" {
+			http.NotFound(w, r)
+			return
+		}
+		asked <- r.URL.Query().Get("session")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"not on the writers list"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/mcp", asked
+}
+
+func TestWatchAsksForItsSessionsGame(t *testing.T) {
+	url, asked := liveAPI(t)
+	useConfig(t, "http://127.0.0.1:1", url)
+	t.Setenv(auth.EnvToken, "tok")
+	var lines []watchLine
+	if err := liveWatcher(func(l watchLine) { lines = append(lines, l) }, io.Discard, "s1").run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-asked; got != "s1" {
+		t.Errorf("asked for session %q, want s1", got)
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0].Stop, "not on the writers list") {
+		t.Errorf("lines = %+v", lines)
+	}
+}
+
+func TestWatchStopsWithNoSession(t *testing.T) {
+	url, asked := liveAPI(t)
+	useConfig(t, "http://127.0.0.1:1", url)
+	t.Setenv(auth.EnvToken, "tok")
+	var lines []watchLine
+	if err := liveWatcher(func(l watchLine) { lines = append(lines, l) }, io.Discard, "").run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := watchLine{Stop: "timewalk watch needs a pi or Claude Code session: run it from one"}
+	if len(lines) != 1 || lines[0] != want {
+		t.Errorf("lines = %+v, want %+v", lines, want)
+	}
+	select {
+	case s := <-asked:
+		t.Errorf("asked the API (session %q) with no session", s)
+	default:
+	}
+}
+
+// Another session took the game over while the socket stays open: the watcher
+// asks again before each move line, emits nothing and goes back to waiting
+// for a game of its own.
+func TestWatchStopsDeliveringOnceTheGameMovesToAnotherSession(t *testing.T) {
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	moved := false
+	h := newHarness(func(context.Context) (api.GameAccess, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if moved {
+			return api.GameAccess{}, api.ErrNoLiveGame
+		}
+		return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
+	}, nil, now)
+	waits := make(chan time.Duration, 8)
+	h.w.after = func(d time.Duration) <-chan time.Time {
+		waits <- d
+		return nil
+	}
+	h.start()
+	defer h.stop()
+
+	c := seat.next(t)
+	<-waits // the renewal timer
+	c.send(t, event(2, "MAIN1", 4, false, ""))
+	if l := h.line(t); l.Report != testGame+".4" {
+		t.Fatalf("line = %+v", l)
+	}
+	mu.Lock()
+	moved = true
+	mu.Unlock()
+	c.send(t, event(2, "MAIN1", 5, false, ""))
+	h.none(t)
+	select {
+	case d := <-waits:
+		if d != noGameEvery {
+			t.Errorf("then waited %s, want %s (no game of its own)", d, noGameEvery)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("watch kept the socket open after the game moved")
 	}
 }

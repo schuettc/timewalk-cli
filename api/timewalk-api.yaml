@@ -1,7 +1,6 @@
-# Copied verbatim (below this header) from timewalk-table's api/timewalk-api.yaml at commit
-# 15975d24f8980fd82ec62be9b3043a1c2b9d3962 (branch hosted-play). timewalk-table is the source: change it there
-# first, copy it here again with this header's commit updated, then run `just api-gen`. `just verify`
-# fails when internal/api/httpapi/access.gen.go is not what this file generates.
+# Copied (below this header) from timewalk-table's api/timewalk-api.yaml at commit
+# 16a89c4a91b97333d05bbdbb148f5482266b1f86 (main), the access routes only. timewalk-table is the source: change it there first, copy it here again with this header's commit updated, then run `just api-gen`.
+# `just verify` fails when internal/api/httpapi/access.gen.go is not what this file generates.
 
 openapi: 3.1.0
 info:
@@ -60,6 +59,15 @@ paths:
     get:
       operationId: getLiveGameAccess
       summary: The same as /games/{id}/access for the caller's one live game.
+      parameters:
+        - name: session
+          in: query
+          required: false
+          description: >-
+            The calling session's id (AGENT_SESSION_ID under pi, CLAUDE_CODE_SESSION_ID under Claude Code): only the
+            game this session owns is answered; without it, or for another session's game, 404.
+          schema:
+            type: string
       responses:
         "200":
           $ref: "#/components/responses/Access"
@@ -68,7 +76,9 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
-          description: 'The caller has no live game: `{"error": "no live game"}`.'
+          description: >-
+            The caller has no live game, or it is not the given session's (no session given, or another session owns
+            it): `{"error": "no live game"}`.
           content:
             application/json:
               schema:

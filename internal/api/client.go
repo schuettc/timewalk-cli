@@ -23,13 +23,20 @@ import (
 type Client struct {
 	URL   string
 	Token string
+	// Session is the calling harness session's id, sent as the
+	// Timewalk-Session header on every request when set: the API makes the
+	// game a game tool plays that session's.
+	Session string
 	// HTTP is the base client; nil uses one with a 60s timeout.
 	HTTP *http.Client
 }
 
-// CallTool connects, calls one tool and returns its result: the structured
-// content when there is some, else the text (as JSON when it parses).
-func (c Client) CallTool(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
+// SessionHeader names the caller's session to the API.
+const SessionHeader = "Timewalk-Session"
+
+// connect opens one MCP session with the API; what names the call in a
+// refusal. The caller closes the session.
+func (c Client) connect(ctx context.Context, what string) (*mcp.ClientSession, *refusal, error) {
 	base := c.HTTP
 	if base == nil {
 		base = &http.Client{Timeout: 60 * time.Second}
@@ -40,7 +47,7 @@ func (c Client) CallTool(ctx context.Context, name string, args map[string]any) 
 		rt = http.DefaultTransport
 	}
 	seen := &refusal{}
-	httpClient.Transport = bearer{base: rt, token: c.Token, seen: seen}
+	httpClient.Transport = bearer{base: rt, token: c.Token, session: c.Session, seen: seen}
 
 	transport := &mcp.StreamableClientTransport{
 		Endpoint:   c.URL,
@@ -52,17 +59,50 @@ func (c Client) CallTool(ctx context.Context, name string, args map[string]any) 
 	client := mcp.NewClient(&mcp.Implementation{Name: "timewalk-cli", Version: buildinfo.Version}, nil)
 	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
-		if r := seen.get(name); r != nil {
-			return nil, r
+		if r := seen.get(what); r != nil {
+			return nil, nil, r
 		}
-		return nil, fmt.Errorf("connect to %s: %w", c.URL, err)
+		return nil, nil, fmt.Errorf("connect to %s: %w", c.URL, err)
+	}
+	return session, seen, nil
+}
+
+// ListTools answers the tools the API offers this caller.
+func (c Client) ListTools(ctx context.Context) ([]*mcp.Tool, error) {
+	session, seen, err := c.connect(ctx, "tools/list")
+	if err != nil {
+		return nil, err
 	}
 	defer session.Close()
-
-	if args == nil {
-		args = map[string]any{}
+	var tools []*mcp.Tool
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			if r := seen.get("tools/list"); r != nil {
+				return nil, r
+			}
+			return nil, fmt.Errorf("list tools: %w", err)
+		}
+		tools = append(tools, tool)
 	}
-	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+	return tools, nil
+}
+
+// Call calls one tool and returns the API's result as it sent it, an error
+// result included. A tool the API doesn't offer this caller, sent as a
+// JSON-RPC error, is a *Refused with Status 0.
+func (c Client) Call(ctx context.Context, params *mcp.CallToolParams) (*mcp.CallToolResult, error) {
+	name := params.Name
+	session, seen, err := c.connect(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	defer session.Close()
+	if params.Arguments == nil {
+		p := *params
+		p.Arguments = map[string]any{}
+		params = &p
+	}
+	res, err := session.CallTool(ctx, params)
 	if err != nil {
 		if r := seen.get(name); r != nil {
 			return nil, r
@@ -71,6 +111,25 @@ func (c Client) CallTool(ctx context.Context, name string, args map[string]any) 
 			return nil, &Refused{Tool: name, Message: err.Error()}
 		}
 		return nil, fmt.Errorf("call %s: %w", name, err)
+	}
+	return res, nil
+}
+
+// NotOffered reports whether res is the API's answer to a tool it doesn't
+// offer this caller.
+func NotOffered(name string, res *mcp.CallToolResult) bool {
+	return res.IsError && notOffered(name, resultText(res))
+}
+
+// CallTool connects, calls one tool and returns its result: the structured
+// content when there is some, else the text (as JSON when it parses).
+func (c Client) CallTool(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
+	if args == nil {
+		args = map[string]any{}
+	}
+	res, err := c.Call(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		return nil, err
 	}
 	text := resultText(res)
 	if res.IsError {
@@ -182,15 +241,19 @@ func (r *refusal) get(tool string) *Refused {
 }
 
 type bearer struct {
-	base  http.RoundTripper
-	token string
-	seen  *refusal
+	base    http.RoundTripper
+	token   string
+	session string
+	seen    *refusal
 }
 
 func (b bearer) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	if b.token != "" {
 		req.Header.Set("Authorization", "Bearer "+b.token)
+	}
+	if b.session != "" {
+		req.Header.Set(SessionHeader, b.session)
 	}
 	resp, err := b.base.RoundTrip(req)
 	if err == nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {

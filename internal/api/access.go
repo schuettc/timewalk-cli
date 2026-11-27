@@ -17,7 +17,7 @@ import (
 // GameAccess is a live game's MicroVM endpoint, the caller's seat and its token.
 type GameAccess = httpapi.GameAccess
 
-// ErrNoLiveGame is the API's 404: the caller has no live game.
+// ErrNoLiveGame is the API's 404: no live game owned by the calling session.
 var ErrNoLiveGame = errors.New("no live game")
 
 // GameStarting is the API's 503: the game's MicroVM is being launched.
@@ -41,8 +41,9 @@ type AccessClient struct {
 
 const liveAccessRoute = "games/live/access"
 
-// LiveGameAccess asks for the caller's one live game's access.
-func (c AccessClient) LiveGameAccess(ctx context.Context) (GameAccess, error) {
+// LiveGameAccess asks for the access of the caller's one live game, when
+// the harness session named session owns it; any other answers ErrNoLiveGame.
+func (c AccessClient) LiveGameAccess(ctx context.Context, session string) (GameAccess, error) {
 	doer := c.HTTP
 	if doer == nil {
 		doer = &http.Client{Timeout: 30 * time.Second}
@@ -56,7 +57,7 @@ func (c AccessClient) LiveGameAccess(ctx context.Context) (GameAccess, error) {
 	if err != nil {
 		return GameAccess{}, err
 	}
-	res, err := client.GetLiveGameAccessWithResponse(ctx)
+	res, err := client.GetLiveGameAccessWithResponse(ctx, &httpapi.GetLiveGameAccessParams{Session: &session})
 	if err != nil {
 		return GameAccess{}, fmt.Errorf("GET %s: %w", liveAccessRoute, err)
 	}

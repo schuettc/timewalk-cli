@@ -12,8 +12,8 @@ import (
 func accessServer(t *testing.T, status int, header map[string]string, body string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/games/live/access" || r.Header.Get("Authorization") != "Bearer tok" {
-			http.Error(w, "wrong request: "+r.URL.Path+" "+r.Header.Get("Authorization"), http.StatusTeapot)
+		if r.URL.Path != "/games/live/access" || r.URL.Query().Get("session") != "s1" || r.Header.Get("Authorization") != "Bearer tok" {
+			http.Error(w, "wrong request: "+r.URL.String()+" "+r.Header.Get("Authorization"), http.StatusTeapot)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -29,7 +29,7 @@ func accessServer(t *testing.T, status int, header map[string]string, body strin
 
 func TestLiveGameAccessAnswersTheGamesAccess(t *testing.T) {
 	srv := accessServer(t, 200, nil, `{"gameId":"20261127T1000Z-55cd14","endpoint":"https://mvm-1.example","seat":1,"token":"mvm","expiresAt":"2026-11-27T11:00:00Z","boardUrl":"https://play.timewalk.gg/g/20261127T1000Z-55cd14","state":"running"}`)
-	a, err := AccessClient{URL: srv.URL, Token: "tok"}.LiveGameAccess(context.Background())
+	a, err := AccessClient{URL: srv.URL, Token: "tok"}.LiveGameAccess(context.Background(), "s1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestLiveGameAccessAnswersTheGamesAccess(t *testing.T) {
 
 func TestLiveGameAccessSaysWhenThereIsNoLiveGame(t *testing.T) {
 	srv := accessServer(t, 404, nil, `{"error":"no live game"}`)
-	_, err := AccessClient{URL: srv.URL, Token: "tok"}.LiveGameAccess(context.Background())
+	_, err := AccessClient{URL: srv.URL, Token: "tok"}.LiveGameAccess(context.Background(), "s1")
 	if !errors.Is(err, ErrNoLiveGame) {
 		t.Fatalf("err = %v", err)
 	}
@@ -49,7 +49,7 @@ func TestLiveGameAccessSaysWhenThereIsNoLiveGame(t *testing.T) {
 
 func TestLiveGameAccessSaysHowLongToWaitWhileStarting(t *testing.T) {
 	srv := accessServer(t, 503, map[string]string{"Retry-After": "4"}, `{"error":"starting"}`)
-	_, err := AccessClient{URL: srv.URL, Token: "tok"}.LiveGameAccess(context.Background())
+	_, err := AccessClient{URL: srv.URL, Token: "tok"}.LiveGameAccess(context.Background(), "s1")
 	var s *GameStarting
 	if !errors.As(err, &s) || s.RetryAfter != 4*time.Second {
 		t.Fatalf("err = %v", err)
@@ -58,7 +58,7 @@ func TestLiveGameAccessSaysHowLongToWaitWhileStarting(t *testing.T) {
 
 func TestLiveGameAccessRefusalCarriesTheStatus(t *testing.T) {
 	srv := accessServer(t, 403, nil, `{"error":"not on the writers list"}`)
-	_, err := AccessClient{URL: srv.URL, Token: "tok"}.LiveGameAccess(context.Background())
+	_, err := AccessClient{URL: srv.URL, Token: "tok"}.LiveGameAccess(context.Background(), "s1")
 	r, ok := IsRefused(err)
 	if !ok || r.Status != 403 || r.Message != "not on the writers list" {
 		t.Fatalf("err = %v", err)
