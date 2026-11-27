@@ -28,6 +28,8 @@ lock on `token.json.lock`, so two processes never refresh at once.
 
 ## Play Claude from Claude Code
 
+New to timewalk? Start with the testers' guide: [docs/testers.md](docs/testers.md).
+
 This repo is also a Claude Code plugin marketplace with one plugin, `timewalk` (`plugins/timewalk`): an MCP server that runs `timewalk channel` and carries the game's tools, the mod that runs `timewalk watch` and starts a turn when it is Claude's move, and the `playing-timewalk` skill. It needs the CLI above at 0.3.0 or later, signed in with `timewalk login`: that sign-in is the plugin's only one.
 
 ```
