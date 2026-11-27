@@ -27,8 +27,9 @@ import (
 // under Claude Code the plugin's mod runs `timewalk watch` instead, since two
 // takers in one session would split its events.
 
-const channelInstructions = "timewalk events arrive here: one when it is Claude's move in the player's live " +
-	"timewalk game, and one when the game ends. On a move, call the timewalk connector's next_decision tool for " +
+const channelInstructions = "timewalk's game tools (new_game, next_decision, choose and the rest) are this " +
+	"channel's: calling them makes the game this session's. timewalk events arrive here only for the game this " +
+	"session plays: one when it is Claude's move, and one when the game ends. On a move, call next_decision for " +
 	"the game the event names, then choose. On a game's end, tell the player."
 
 // channelStdin is what `timewalk channel` reads; tests swap it.
