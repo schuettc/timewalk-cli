@@ -23,7 +23,8 @@ const gamesUsage = `usage:
   timewalk games upload <folder>
   timewalk games search <sql> [--json]
   timewalk games show <id> [--json]
-  timewalk games keep <id> <numbers> --by <login>`
+  timewalk games keep <id> <numbers> --by <login>
+  timewalk games fetch <id> <folder>`
 
 // putClient PUTs files to their presigned links. It never carries the bearer
 // token: the link's signature is the whole authority.
@@ -44,6 +45,8 @@ func runGames(args []string, out io.Writer) error {
 		run = gamesShow
 	case "keep":
 		run = gamesKeep
+	case "fetch":
+		run = gamesFetch
 	default:
 		return fmt.Errorf("unknown games command %q\n%s", sub, gamesUsage)
 	}
@@ -328,6 +331,14 @@ func gamesShow(ctx context.Context, c api.Client, args []string, out io.Writer) 
 			ApprovedBy *string `json:"approvedBy"`
 			KeptAt     *string `json:"keptAt"`
 		} `json:"kept"`
+		Notes []struct {
+			Seat       *int    `json:"seat"`
+			DecisionID *string `json:"decisionId"`
+			Turn       *int    `json:"turn"`
+			Text       string  `json:"text"`
+			By         *string `json:"by"`
+			At         *string `json:"at"`
+		} `json:"notes"`
 		Files string `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &g); err != nil {
@@ -350,6 +361,36 @@ func gamesShow(ctx context.Context, c api.Client, args []string, out io.Writer) 
 	fmt.Fprintf(out, "  Ran:      %s, %s to %s, seed %s\n", v("ran_by"), v("started_at"), v("ended_at"), v("seed"))
 	fmt.Fprintf(out, "  Recorded: %s at %s\n", v("recorded_by"), v("recorded_at"))
 	fmt.Fprintf(out, "  Files:    %s\n", g.Files)
+	if len(g.Notes) > 0 {
+		fmt.Fprintln(out, "\nNotes")
+		for _, n := range g.Notes {
+			where := "No turn"
+			if n.Turn != nil {
+				where = fmt.Sprintf("Turn %d", *n.Turn)
+			}
+			if n.DecisionID != nil && *n.DecisionID != "" {
+				where += ", decision " + *n.DecisionID
+			}
+			var who []string
+			if n.Seat != nil {
+				who = append(who, fmt.Sprintf("seat %d", *n.Seat))
+			}
+			by := ""
+			if n.By != nil {
+				by = *n.By
+			}
+			if n.At != nil {
+				by = strings.TrimSpace(by + " at " + *n.At)
+			}
+			if by != "" {
+				who = append(who, by)
+			}
+			if len(who) > 0 {
+				where += " (" + strings.Join(who, ", ") + ")"
+			}
+			fmt.Fprintf(out, "  %s: %s\n", where, n.Text)
+		}
+	}
 	if g.Review == nil {
 		fmt.Fprintln(out, "\nNo review.")
 		return nil
@@ -416,4 +457,67 @@ func gamesKeep(ctx context.Context, c api.Client, args []string, out io.Writer) 
 	}
 	fmt.Fprintf(out, "Kept suggestion %s of %s: approved by %s, kept by %s at %s.\n", strings.Join(nums, ", "), k.ID, k.ApprovedBy, k.KeptBy, k.KeptAt)
 	return nil
+}
+
+// getClient GETs files from their presigned links, with no bearer token.
+var getClient = &http.Client{Timeout: 5 * time.Minute}
+
+// gamesFetch downloads every file the store keeps for a game into a folder,
+// as `games upload` takes it back.
+func gamesFetch(ctx context.Context, c api.Client, args []string, out io.Writer) error {
+	pos, _, _, err := splitFlags(args, false, false)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 2 {
+		return errors.New("usage: timewalk games fetch <id> <folder>")
+	}
+	id, dir := pos[0], pos[1]
+	f, err := c.GameFilesOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	// Every name is checked before anything is written: a file is one name
+	// in the folder, never a path out of it.
+	for _, file := range f.Files {
+		if file.Name == "" || file.Name != filepath.Base(file.Name) || strings.ContainsAny(file.Name, `/\`) || strings.HasPrefix(file.Name, ".") {
+			return fmt.Errorf("game_files named a file %q, which is not a file name in the game's folder; nothing fetched", file.Name)
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, file := range f.Files {
+		if err := getFile(ctx, file.URL, filepath.Join(dir, file.Name)); err != nil {
+			return fmt.Errorf("fetch %s: %w", file.Name, err)
+		}
+		fmt.Fprintf(out, "Fetched %s\n", file.Name)
+	}
+	files := "files"
+	if len(f.Files) == 1 {
+		files = "file"
+	}
+	fmt.Fprintf(out, "Fetched %d %s of game %s (%s) into %s.\n", len(f.Files), files, f.GameID, f.Snapshot, dir)
+	return nil
+}
+
+func getFile(ctx context.Context, url, path string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := getClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("GET answered %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, body, 0o644)
 }

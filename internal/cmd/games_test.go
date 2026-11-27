@@ -66,7 +66,15 @@ type fakeGamesAPI struct {
 	readGame string
 	// keep is the last keep_suggestions call's arguments.
 	keep map[string]any
-	srv  *httptest.Server
+	// note is the last leave_note call's arguments and Timewalk-Session
+	// header; noteAnswer is its answer as text, noteError an error result.
+	note        map[string]any
+	noteSession string
+	noteAnswer  string
+	noteError   string
+	// files is game_files's answer as text.
+	files string
+	srv   *httptest.Server
 }
 
 func textResult(v any) *mcp.CallToolResult {
@@ -141,6 +149,20 @@ func newFakeGamesAPI(t *testing.T, s3 *fakeS3) *fakeGamesAPI {
 				"id": in["id"], "kept": in["suggestions"], "keptBy": "user_runner",
 				"approvedBy": in["approvedBy"], "keptAt": "2026-11-26T10:00:00.000Z",
 			}), nil, nil
+		})
+		mcp.AddTool(server, &mcp.Tool{Name: "leave_note"}, func(_ context.Context, req *mcp.CallToolRequest, in map[string]any) (*mcp.CallToolResult, any, error) {
+			note("leave_note")
+			f.mu.Lock()
+			f.note, f.noteSession = in, req.Extra.Header.Get("Timewalk-Session")
+			f.mu.Unlock()
+			if f.noteError != "" {
+				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: f.noteError}}}, nil, nil
+			}
+			return textResult(f.noteAnswer), nil, nil
+		})
+		mcp.AddTool(server, &mcp.Tool{Name: "game_files"}, func(_ context.Context, _ *mcp.CallToolRequest, in map[string]any) (*mcp.CallToolResult, any, error) {
+			note("game_files")
+			return textResult(f.files), nil, nil
 		})
 		mcp.AddTool(server, &mcp.Tool{Name: "record_game"}, func(_ context.Context, _ *mcp.CallToolRequest, in gameArgs) (*mcp.CallToolResult, any, error) {
 			note("record_game")

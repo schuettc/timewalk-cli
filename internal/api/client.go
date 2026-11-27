@@ -351,3 +351,43 @@ func (c Client) call(ctx context.Context, name string, args map[string]any, into
 	}
 	return nil
 }
+
+// Note is leave_note's answer: where the note was kept, and the game's note
+// count after it. Turn and Decision are nil when the API has none (a game
+// that has ended has no pending decision).
+type Note struct {
+	GameID   string  `json:"gameId"`
+	Turn     *int    `json:"turn"`
+	Decision *string `json:"decision"`
+	Count    int     `json:"count"`
+}
+
+// LeaveNote keeps a note on game, or, with game "", on the live game of the
+// session the client names.
+func (c Client) LeaveNote(ctx context.Context, text, game string) (Note, error) {
+	args := map[string]any{"text": text}
+	if game != "" {
+		args["game"] = game
+	}
+	var n Note
+	err := c.call(ctx, "leave_note", args, &n)
+	return n, err
+}
+
+// GameFiles is game_files's answer: a presigned GET link per file the store
+// keeps for the game.
+type GameFiles struct {
+	GameID   string `json:"gameId"`
+	Snapshot string `json:"snapshot"`
+	Files    []struct {
+		Name string `json:"name"`
+		URL  string `json:"url"`
+	} `json:"files"`
+}
+
+// GameFilesOf asks for GET links to every file of a stored game.
+func (c Client) GameFilesOf(ctx context.Context, game string) (GameFiles, error) {
+	var f GameFiles
+	err := c.call(ctx, "game_files", map[string]any{"game": game}, &f)
+	return f, err
+}

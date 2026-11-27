@@ -54,6 +54,19 @@ Set me up to play timewalk from pi. Do each step in order and tell me what you d
 
 Then ask pi for a game of timewalk. Every pi session runs the channel, and the game belongs to the session that starts it: only that session gets its moves.
 
+## Notes on a game
+
+When Claude plays a move you think is wrong, say so in a note: it is kept on the game against the decision and turn the game is at, and the game's review reads it.
+
+```sh
+timewalk note <text>                 # on this session's live game (in pi: !timewalk note ...)
+timewalk note <text> --game <id>     # on a game of yours, live or ended
+timewalk games show <id>             # the game, its notes and its review
+timewalk games fetch <id> <folder>   # a stored game's files, for its review (writers only)
+```
+
+In Claude Code, `/timewalk note <text>` runs `timewalk note` with no Claude turn and tells Claude the note.
+
 ## Build
 
 ```sh
