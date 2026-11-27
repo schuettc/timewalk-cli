@@ -1,6 +1,5 @@
-# Copied verbatim (below this header) from timewalk-table's api/timewalk-api.yaml on branch
-# feat/session-owned-games (not merged yet: this line names main's commit once it merges). timewalk-table is the
-# source: change it there first, copy it here again with this header's commit updated, then run `just api-gen`.
+# Copied (below this header) from timewalk-table's api/timewalk-api.yaml at commit
+# 16a89c4a91b97333d05bbdbb148f5482266b1f86 (main), the access routes only. timewalk-table is the source: change it there first, copy it here again with this header's commit updated, then run `just api-gen`.
 # `just verify` fails when internal/api/httpapi/access.gen.go is not what this file generates.
 
 openapi: 3.1.0
@@ -77,7 +76,9 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
-          description: 'No live game owned by this session: `{"error": "no live game"}`.'
+          description: >-
+            The caller has no live game, or it is not the given session's (no session given, or another session owns
+            it): `{"error": "no live game"}`.
           content:
             application/json:
               schema:
