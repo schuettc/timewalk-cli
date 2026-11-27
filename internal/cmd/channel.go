@@ -10,14 +10,22 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/schuettc/timewalk-cli/internal/api"
 	"github.com/schuettc/timewalk-cli/internal/buildinfo"
+	"github.com/schuettc/timewalk-cli/internal/session"
 )
 
-// `timewalk channel` is a channels.tools channel server for pi: newline-
-// delimited JSON-RPC 2.0 over stdio, declaring
-// capabilities.experimental["claude/channel"] and pushing each line watch
-// would print as notifications/claude/channel. It offers no tools: the
-// timewalk connector holds them.
+// `timewalk channel` is a channels.tools channel server for pi and the
+// plugin's MCP server for Claude Code: newline-delimited JSON-RPC 2.0 over
+// stdio. It carries the API's tools, listing them and passing each call to
+// the API with the CLI's sign-in and the session's Timewalk-Session header,
+// which makes the game that session's. Under pi it also declares
+// capabilities.experimental["claude/channel"] and pushes each line watch
+// would print, for its own session's game, as notifications/claude/channel;
+// under Claude Code the plugin's mod runs `timewalk watch` instead, since two
+// takers in one session would split its events.
 
 const channelInstructions = "timewalk events arrive here: one when it is Claude's move in the player's live " +
 	"timewalk game, and one when the game ends. On a move, call the timewalk connector's next_decision tool for " +
@@ -26,14 +34,113 @@ const channelInstructions = "timewalk events arrive here: one when it is Claude'
 // channelStdin is what `timewalk channel` reads; tests swap it.
 var channelStdin io.Reader = os.Stdin
 
+// toolsAPI is the API's MCP endpoint as the channel calls it.
+type toolsAPI interface {
+	ListTools(context.Context) ([]*mcp.Tool, error)
+	Call(context.Context, *mcp.CallToolParams) (*mcp.CallToolResult, error)
+}
+
+// signedInAPI calls the API with the CLI's sign-in, read again on each call
+// since it is refreshed, and the session's header.
+type signedInAPI struct{ session string }
+
+func (a signedInAPI) client(ctx context.Context) (api.Client, error) {
+	token, err := authConfig().AccessToken(ctx)
+	if err != nil {
+		return api.Client{}, err
+	}
+	return api.Client{URL: apiURL(), Token: token, Session: a.session}, nil
+}
+
+func (a signedInAPI) ListTools(ctx context.Context) ([]*mcp.Tool, error) {
+	c, err := a.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.ListTools(ctx)
+}
+
+func (a signedInAPI) Call(ctx context.Context, p *mcp.CallToolParams) (*mcp.CallToolResult, error) {
+	c, err := a.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.Call(ctx, p)
+}
+
 type channelServer struct {
 	in  io.Reader
 	out io.Writer
-	// watcher makes the watcher whose lines are pushed, once the client has initialized.
+	// watcher makes the watcher whose lines are pushed, once the client has
+	// initialized; nil starts none.
 	watcher func(emit func(watchLine)) *watcher
-	logf    func(string, ...any)
+	// api answers tools/list and tools/call; nil lists none.
+	api  toolsAPI
+	logf func(string, ...any)
 
 	mu sync.Mutex
+
+	// tools is the API's tools, fetched once and again after a call the API
+	// says it doesn't offer.
+	toolsMu sync.Mutex
+	tools   []*mcp.Tool
+}
+
+// newChannelServer is the channel for the harness session s: under Claude
+// Code it serves the tools only.
+func newChannelServer(in io.Reader, out io.Writer, s session.Session, logf func(string, ...any)) *channelServer {
+	c := &channelServer{in: in, out: out, api: signedInAPI{session: s.ID}, logf: logf}
+	if !s.Claude {
+		c.watcher = func(emit func(watchLine)) *watcher { return liveWatcher(emit, os.Stderr, s.ID) }
+	}
+	return c
+}
+
+// listTools answers the API's tools, fetching them when there are none yet.
+func (s *channelServer) listTools(ctx context.Context) ([]*mcp.Tool, error) {
+	s.toolsMu.Lock()
+	defer s.toolsMu.Unlock()
+	if s.tools != nil || s.api == nil {
+		return s.tools, nil
+	}
+	tools, err := s.api.ListTools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if tools == nil {
+		tools = []*mcp.Tool{}
+	}
+	s.tools = tools
+	return tools, nil
+}
+
+// callTool passes one call to the API and answers its result as it sent
+// it. A call the API couldn't answer at all is an error result saying why.
+// One the API says it doesn't offer drops the tools, so the next list
+// fetches them again, and tells the client the list changed.
+func (s *channelServer) callTool(ctx context.Context, raw json.RawMessage) map[string]any {
+	var p mcp.CallToolParams
+	if err := json.Unmarshal(raw, &p); err != nil || p.Name == "" {
+		return map[string]any{"error": map[string]any{"code": -32602, "message": "tools/call needs a tool name"}}
+	}
+	if s.api == nil {
+		return map[string]any{"error": map[string]any{"code": -32602, "message": "unknown tool: " + p.Name}}
+	}
+	res, err := s.api.Call(ctx, &p)
+	r, refused := api.IsRefused(err)
+	if (refused && r.Status == 0) || (err == nil && api.NotOffered(p.Name, res)) {
+		s.toolsMu.Lock()
+		s.tools = nil
+		s.toolsMu.Unlock()
+		s.write(map[string]any{"method": "notifications/tools/list_changed"})
+	}
+	if err != nil {
+		res = &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}
+	}
+	if res.Content == nil {
+		res.Content = []mcp.Content{}
+	}
+	return map[string]any{"result": res}
 }
 
 type rpcMessage struct {
@@ -61,8 +168,9 @@ func (s *channelServer) write(msg map[string]any) {
 func (s *channelServer) serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var watching sync.WaitGroup
+	var watching, calls sync.WaitGroup
 	defer watching.Wait()
+	defer calls.Wait()
 	started := false
 
 	sc := bufio.NewScanner(s.in)
@@ -89,11 +197,14 @@ func (s *channelServer) serve(ctx context.Context) error {
 			}
 			s.write(map[string]any{"id": m.ID, "result": map[string]any{
 				"protocolVersion": p.ProtocolVersion,
-				"capabilities":    map[string]any{"experimental": map[string]any{"claude/channel": map[string]any{}}},
-				"serverInfo":      map[string]any{"name": "timewalk", "version": buildinfo.Version},
-				"instructions":    channelInstructions,
+				"capabilities": map[string]any{
+					"experimental": map[string]any{"claude/channel": map[string]any{}},
+					"tools":        map[string]any{"listChanged": true},
+				},
+				"serverInfo":   map[string]any{"name": "timewalk", "version": buildinfo.Version},
+				"instructions": channelInstructions,
 			}})
-			if !started {
+			if !started && s.watcher != nil {
 				started = true
 				w := s.watcher(s.push(cancel))
 				watching.Add(1)
@@ -105,7 +216,25 @@ func (s *channelServer) serve(ctx context.Context) error {
 				}()
 			}
 		case m.Method == "tools/list" && request:
-			s.write(map[string]any{"id": m.ID, "result": map[string]any{"tools": []any{}}})
+			// the API's answers take seconds (next_decision waits up to 20): answer beside the loop
+			calls.Add(1)
+			go func(id json.RawMessage) {
+				defer calls.Done()
+				tools, err := s.listTools(ctx)
+				if err != nil {
+					s.write(map[string]any{"id": id, "error": map[string]any{"code": -32603, "message": "timewalk could not list the API's tools: " + err.Error()}})
+					return
+				}
+				s.write(map[string]any{"id": id, "result": map[string]any{"tools": tools}})
+			}(m.ID)
+		case m.Method == "tools/call" && request:
+			calls.Add(1)
+			go func(id, params json.RawMessage) {
+				defer calls.Done()
+				answer := s.callTool(ctx, params)
+				answer["id"] = id
+				s.write(answer)
+			}(m.ID, m.Params)
 		case m.Method == "ping" && request:
 			s.write(map[string]any{"id": m.ID, "result": map[string]any{}})
 		case request && m.Method != "":
@@ -140,11 +269,5 @@ func runChannel(args []string, out io.Writer) error {
 	}
 	// SIGTERM, pi's way to end the server, ends the process as it is: no trap.
 	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
-	s := &channelServer{
-		in:      channelStdin,
-		out:     out,
-		watcher: func(emit func(watchLine)) *watcher { return liveWatcher(emit, os.Stderr) },
-		logf:    logf,
-	}
-	return s.serve(context.Background())
+	return newChannelServer(channelStdin, out, session.FromEnv(), logf).serve(context.Background())
 }

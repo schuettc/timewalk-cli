@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -281,5 +282,59 @@ func TestWatchStopsWhenNotSignedIn(t *testing.T) {
 	}
 	if l := h.line(t); !strings.Contains(l.Stop, "timewalk login") || l.Text != "" {
 		t.Errorf("line = %+v", l)
+	}
+}
+
+// liveAPI is the API's /games/live/access, refusing with 403 so the watcher
+// stops after one ask; asked receives each ask's session.
+func liveAPI(t *testing.T) (url string, asked chan string) {
+	t.Helper()
+	asked = make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/games/live/access" {
+			http.NotFound(w, r)
+			return
+		}
+		asked <- r.URL.Query().Get("session")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"not on the writers list"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/mcp", asked
+}
+
+func TestWatchAsksForItsSessionsGame(t *testing.T) {
+	url, asked := liveAPI(t)
+	useConfig(t, "http://127.0.0.1:1", url)
+	t.Setenv(auth.EnvToken, "tok")
+	var lines []watchLine
+	if err := liveWatcher(func(l watchLine) { lines = append(lines, l) }, io.Discard, "s1").run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-asked; got != "s1" {
+		t.Errorf("asked for session %q, want s1", got)
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0].Stop, "not on the writers list") {
+		t.Errorf("lines = %+v", lines)
+	}
+}
+
+func TestWatchStopsWithNoSession(t *testing.T) {
+	url, asked := liveAPI(t)
+	useConfig(t, "http://127.0.0.1:1", url)
+	t.Setenv(auth.EnvToken, "tok")
+	var lines []watchLine
+	if err := liveWatcher(func(l watchLine) { lines = append(lines, l) }, io.Discard, "").run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := watchLine{Stop: "timewalk watch needs a pi or Claude Code session: run it from one"}
+	if len(lines) != 1 || lines[0] != want {
+		t.Errorf("lines = %+v, want %+v", lines, want)
+	}
+	select {
+	case s := <-asked:
+		t.Errorf("asked the API (session %q) with no session", s)
+	default:
 	}
 }

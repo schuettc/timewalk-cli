@@ -95,6 +95,12 @@ type Access = GameAccess
 // Starting defines model for Starting.
 type Starting = Error
 
+// GetLiveGameAccessParams defines parameters for GetLiveGameAccess.
+type GetLiveGameAccessParams struct {
+	// Session The calling session's id (AGENT_SESSION_ID under pi, CLAUDE_CODE_SESSION_ID under Claude Code): only the game this session owns is answered; without it, or for another session's game, 404.
+	Session *string `form:"session,omitempty" json:"session,omitempty"`
+}
+
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -172,7 +178,7 @@ type ClientInterface interface {
 	// GetLiveGameAccess The same as /games/{id}/access for the caller's one live game.
 	//
 	// Corresponds with GET /games/live/access (the `GetLiveGameAccess` operationId).
-	GetLiveGameAccess(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetLiveGameAccess(ctx context.Context, params *GetLiveGameAccessParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetGameAccess A live game's MicroVM endpoint, the caller's seat and a token for it that lasts 60 minutes: the player's seat for a board session token, Claude's seat for the CLI's or the connector's token.
 	//
@@ -183,8 +189,8 @@ type ClientInterface interface {
 // GetLiveGameAccess The same as /games/{id}/access for the caller's one live game.
 //
 // Corresponds with GET /games/live/access (the `GetLiveGameAccess` operationId).
-func (c *Client) GetLiveGameAccess(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetLiveGameAccessRequest(c.Server)
+func (c *Client) GetLiveGameAccess(ctx context.Context, params *GetLiveGameAccessParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLiveGameAccessRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +217,7 @@ func (c *Client) GetGameAccess(ctx context.Context, id string, reqEditors ...Req
 }
 
 // NewGetLiveGameAccessRequest constructs an http.Request for the GetLiveGameAccess method
-func NewGetLiveGameAccessRequest(server string) (*http.Request, error) {
+func NewGetLiveGameAccessRequest(server string, params *GetLiveGameAccessParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -227,6 +233,33 @@ func NewGetLiveGameAccessRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Session != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "session", *params.Session, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -320,7 +353,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /games/live/access (the `GetLiveGameAccess` operationId).
-	GetLiveGameAccessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLiveGameAccessResponse, error)
+	GetLiveGameAccessWithResponse(ctx context.Context, params *GetLiveGameAccessParams, reqEditors ...RequestEditorFn) (*GetLiveGameAccessResponse, error)
 
 	// GetGameAccessWithResponse A live game's MicroVM endpoint, the caller's seat and a token for it that lasts 60 minutes: the player's seat for a board session token, Claude's seat for the CLI's or the connector's token.
 	//
@@ -487,8 +520,8 @@ func (r GetGameAccessResponse) ContentType() string {
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /games/live/access (the `GetLiveGameAccess` operationId).
-func (c *ClientWithResponses) GetLiveGameAccessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLiveGameAccessResponse, error) {
-	rsp, err := c.GetLiveGameAccess(ctx, reqEditors...)
+func (c *ClientWithResponses) GetLiveGameAccessWithResponse(ctx context.Context, params *GetLiveGameAccessParams, reqEditors ...RequestEditorFn) (*GetLiveGameAccessResponse, error) {
+	rsp, err := c.GetLiveGameAccess(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
