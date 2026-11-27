@@ -1,0 +1,16 @@
+{
+  "name": "timewalk",
+  "displayName": "timewalk",
+  "description": "Play Magic against Claude on the hosted timewalk board; Claude's moves land in the session that started the game.",
+  "author": {
+    "name": "Court Schuett"
+  },
+  "homepage": "https://timewalk.gg",
+  "repository": "https://github.com/schuettc/timewalk-cli",
+  "keywords": [
+    "magic",
+    "game",
+    "forge"
+  ],
+  "mcpServers": "./.mcp.json"
+}

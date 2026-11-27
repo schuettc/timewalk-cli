@@ -1,0 +1,14 @@
+{
+  "name": "timewalk",
+  "owner": {
+    "name": "Court Schuett"
+  },
+  "description": "Claude Code plugins for timewalk. The plugin needs the timewalk CLI installed from get.timewalk.gg.",
+  "plugins": [
+    {
+      "name": "timewalk",
+      "source": "./plugins/timewalk",
+      "description": "Play Magic against Claude on the hosted timewalk board. Bundles the timewalk connector (mcp.timewalk.gg), the mod that runs `timewalk watch` and starts a turn when it is Claude's move, and the skill that teaches Claude to play its seat."
+    }
+  ]
+}
