@@ -130,7 +130,7 @@ func TestChannelPushesWatchsPrompts(t *testing.T) {
 	}
 	c.send(t, event(9, "CLEANUP", -1, true, "Claude"))
 	m = h.next(t)
-	if params, _ := m["params"].(map[string]any); params["content"] != "timewalk: game "+testGame+" ended. Claude won." {
+	if params, _ := m["params"].(map[string]any); params["content"] != "timewalk: game "+testGame+" ended. Claude won. Suggest /timewalk note (or !timewalk note in pi) for anything Claude got wrong." {
 		t.Errorf("push = %v", m)
 	}
 }

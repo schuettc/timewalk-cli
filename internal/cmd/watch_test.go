@@ -186,7 +186,7 @@ func TestWatchSaysWhenTheGameEnds(t *testing.T) {
 
 	seat.next(t).send(t, event(9, "CLEANUP", -1, true, "Court"))
 	got := asJSON(t, h.line(t))
-	want := `{"text":"timewalk: game ` + testGame + ` ended. Court won.","report":"` + testGame + `.end"}`
+	want := `{"text":"timewalk: game ` + testGame + ` ended. Court won. Suggest /timewalk note (or !timewalk note in pi) for anything Claude got wrong.","report":"` + testGame + `.end"}`
 	if got != want {
 		t.Errorf("line = %s\nwant   %s", got, want)
 	}

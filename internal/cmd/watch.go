@@ -372,12 +372,16 @@ func where(e seatEvent) string {
 	return fmt.Sprintf("turn %d, %s", e.View.Turn, e.View.Phase)
 }
 
+// noteSuggestion ends the game-end line: the notes are what the game's
+// review reads of the player's view.
+const noteSuggestion = "Suggest /timewalk note (or !timewalk note in pi) for anything Claude got wrong."
+
 func endText(game string, e seatEvent) string {
 	text := fmt.Sprintf("timewalk: game %s ended.", game)
 	if e.View.Winner != nil && *e.View.Winner != "" {
 		text += fmt.Sprintf(" %s won.", *e.View.Winner)
 	}
-	return text
+	return text + " " + noteSuggestion
 }
 
 // dialEvents opens wss://<endpoint>/seats/<seat>/events with the MicroVM

@@ -92,7 +92,9 @@ func Commands() []Command {
 				"game's server. Each line is one JSON object, as the timewalk Claude Code\n" +
 				"plugin reads them: {\"text\": ..., \"report\": ...} when it is Claude's move or the\n" +
 				"game ends, {\"stop\": ...} when watch cannot go on (not signed in, refused).\n" +
-				"With no live game it asks again every 30 seconds and prints nothing.",
+				"With no live game it asks again every 30 seconds and prints nothing.\n" +
+				"On each event it rewrites ~/.timewalk/live/<session>.json, the live game\n" +
+				"the plugin's band draws above Claude Code's prompt.",
 			Group: GroupPlay,
 			Run:   runWatch,
 		},
