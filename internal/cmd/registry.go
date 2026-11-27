@@ -71,14 +71,16 @@ func Commands() []Command {
 		},
 		{
 			Name:    "games",
-			Summary: "Upload, search, show and keep games in the game store",
-			Usage:   "timewalk games upload|search|show|keep ...",
+			Summary: "Upload, search, show, keep and fetch games in the game store",
+			Usage:   "timewalk games upload|search|show|keep|fetch ...",
 			Detail: gamesUsage + "\n\n" +
 				"upload sends a game's folder (game.json, and review.json when there is one)\n" +
 				"and records it; running it again replaces the game's rows. search runs one\n" +
 				"SELECT or WITH over the game tables and prints at most 200 rows with the bytes\n" +
-				"scanned. show prints a game and its review. keep marks review suggestions\n" +
-				"kept (numbered from 1, as show lists them). --json prints the API's JSON as sent.",
+				"scanned. show prints a game, its notes and its review. keep marks review\n" +
+				"suggestions kept (numbered from 1, as show lists them). fetch downloads a\n" +
+				"stored game's files into a folder (writers only). --json prints the API's\n" +
+				"JSON as sent.",
 			Group: GroupGames,
 			Run:   runGames,
 		},
@@ -90,7 +92,9 @@ func Commands() []Command {
 				"game's server. Each line is one JSON object, as the timewalk Claude Code\n" +
 				"plugin reads them: {\"text\": ..., \"report\": ...} when it is Claude's move or the\n" +
 				"game ends, {\"stop\": ...} when watch cannot go on (not signed in, refused).\n" +
-				"With no live game it asks again every 30 seconds and prints nothing.",
+				"With no live game it asks again every 30 seconds and prints nothing.\n" +
+				"On each event it rewrites ~/.timewalk/live/<session>.json, the live game\n" +
+				"the plugin's band draws above Claude Code's prompt.",
 			Group: GroupPlay,
 			Run:   runWatch,
 		},
@@ -103,6 +107,18 @@ func Commands() []Command {
 				"pi starts it from ~/.pi/agent/channels.json.",
 			Group: GroupPlay,
 			Run:   runChannel,
+		},
+		{
+			Name:    "note",
+			Summary: "Leave a note on your game: what Claude got wrong, in your words",
+			Usage:   "timewalk note <text> [--game <id>]",
+			Detail: "Keeps the note on the live game of the pi or Claude Code session it runs\n" +
+				"in, against the decision and turn the game is at; --game names a game instead,\n" +
+				"one of yours, live or ended. In pi run it as `!timewalk note ...`; in Claude\n" +
+				"Code the timewalk plugin's `/timewalk note ...` runs it. The review of the\n" +
+				"game reads the notes, and `timewalk games show` prints them.",
+			Group: GroupPlay,
+			Run:   runNote,
 		},
 		{
 			Name:    "report",

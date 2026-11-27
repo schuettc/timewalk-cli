@@ -58,10 +58,26 @@ type seatEvent struct {
 		Phase    string  `json:"phase"`
 		GameOver bool    `json:"gameOver"`
 		Winner   *string `json:"winner"`
+		// You is the watched (Claude's) seat's side, Opponent the player's.
+		You      eventSide `json:"you"`
+		Opponent eventSide `json:"opponent"`
 	} `json:"view"`
 	Decision *struct {
 		ID int `json:"id"`
 	} `json:"decision"`
+}
+
+// eventSide is the part of a SeatView side the band shows.
+type eventSide struct {
+	Name string `json:"name"`
+	Life int    `json:"life"`
+}
+
+// gameInfo is what the game server says of the game once: its snapshot, and
+// each seat's deck slug.
+type gameInfo struct {
+	Snapshot string
+	Decks    map[int]string
 }
 
 // eventConn is one events WebSocket: each Next is one message.
@@ -78,6 +94,12 @@ type watcher struct {
 	now   func() time.Time
 	after func(time.Duration) <-chan time.Time
 	logf  func(string, ...any)
+	// livePath, when set, is the session's live file, rewritten on each
+	// event for the plugin's band; info reads the game's snapshot and decks
+	// for it (nil asks the game server).
+	livePath string
+	info     func(context.Context, api.GameAccess) (gameInfo, error)
+	infos    map[string]gameInfo
 
 	// told is the last decision prompted per game, ended the games whose end was told.
 	told  map[string]int
@@ -202,7 +224,7 @@ func (w *watcher) follow(ctx context.Context, a api.GameAccess) error {
 			if m.err != nil {
 				return m.err
 			}
-			if err := w.handle(ctx, a.GameId, m.data); err != nil {
+			if err := w.handle(ctx, a, m.data); err != nil {
 				return err
 			}
 		}
@@ -211,12 +233,14 @@ func (w *watcher) follow(ctx context.Context, a api.GameAccess) error {
 
 // handle prints what one event says, if anything: errEnded once the game
 // ended, errMoved when the game is no longer this session's.
-func (w *watcher) handle(ctx context.Context, game string, data []byte) error {
+func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) error {
+	game := a.GameId
 	var e seatEvent
 	if err := json.Unmarshal(data, &e); err != nil {
 		w.logf("timewalk watch: game %s sent %.200s: %v", game, data, err)
 		return nil
 	}
+	w.keepLive(ctx, a, e)
 	if e.View.GameOver {
 		if !w.ended[game] {
 			w.ended[game] = true
@@ -246,6 +270,100 @@ func (w *watcher) handle(ctx context.Context, game string, data []byte) error {
 	return nil
 }
 
+// keepLive rewrites the live file from one event, keeping the note count
+// `timewalk note` wrote for this game.
+func (w *watcher) keepLive(ctx context.Context, a api.GameAccess, e seatEvent) {
+	if w.livePath == "" {
+		return
+	}
+	if w.infos == nil {
+		w.infos = map[string]gameInfo{}
+	}
+	info, ok := w.infos[a.GameId]
+	if !ok {
+		read := w.info
+		if read == nil {
+			read = httpGameInfo
+		}
+		var err error
+		if info, err = read(ctx, a); err != nil {
+			w.logf("timewalk watch: game %s: the band goes without its snapshot and decks: %v", a.GameId, err)
+		}
+		// Asked once per game either way: the band can do without them.
+		w.infos[a.GameId] = info
+	}
+	claude, you := int(a.Seat), 3-int(a.Seat)
+	s := liveState{
+		GameID:    a.GameId,
+		Snapshot:  info.Snapshot,
+		BoardURL:  a.BoardUrl,
+		Claude:    liveSide{Seat: claude, Deck: info.Decks[claude], Life: e.View.You.Life},
+		You:       liveSide{Seat: you, Deck: info.Decks[you], Life: e.View.Opponent.Life},
+		Turn:      e.View.Turn,
+		Over:      e.View.GameOver,
+		UpdatedAt: w.now(),
+	}
+	switch {
+	case e.View.GameOver && e.View.Winner != nil && *e.View.Winner != "" && *e.View.Winner == e.View.You.Name:
+		s.Winner = "claude"
+	case e.View.GameOver && e.View.Winner != nil && *e.View.Winner != "" && *e.View.Winner == e.View.Opponent.Name:
+		s.Winner = "you"
+	case e.View.GameOver:
+	case e.Decision != nil:
+		s.Move = "claude"
+	default:
+		s.Move = "you"
+	}
+	if old, err := readLive(w.livePath); err == nil && old.GameID == a.GameId {
+		s.Notes = old.Notes
+	}
+	if err := writeLive(w.livePath, s); err != nil {
+		w.logf("timewalk watch: %v", err)
+	}
+}
+
+// httpGameInfo asks the game's server for its rules (the snapshot) and both
+// seats' decks, with the endpoint's token.
+func httpGameInfo(ctx context.Context, a api.GameAccess) (gameInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	base := strings.TrimSuffix(a.Endpoint, "/")
+	get := func(path string, into any) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("X-aws-proxy-auth", a.Token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("GET %s answered %s", path, resp.Status)
+		}
+		return json.NewDecoder(resp.Body).Decode(into)
+	}
+	info := gameInfo{Decks: map[int]string{}}
+	var rules struct {
+		Snapshot string `json:"snapshot"`
+	}
+	if err := get("/rules", &rules); err != nil {
+		return info, err
+	}
+	info.Snapshot = rules.Snapshot
+	for _, seat := range []int{1, 2} {
+		var d struct {
+			Deck string `json:"deck"`
+		}
+		if err := get(fmt.Sprintf("/seats/%d/deck", seat), &d); err != nil {
+			return info, err
+		}
+		info.Decks[seat] = d.Deck
+	}
+	return info, nil
+}
+
 // where is the game's position in a few words: turn 3, MAIN1.
 func where(e seatEvent) string {
 	if e.View.Phase == "" {
@@ -254,12 +372,16 @@ func where(e seatEvent) string {
 	return fmt.Sprintf("turn %d, %s", e.View.Turn, e.View.Phase)
 }
 
+// noteSuggestion ends the game-end line: the notes are what the game's
+// review reads of the player's view.
+const noteSuggestion = "Suggest /timewalk note (or !timewalk note in pi) for anything Claude got wrong."
+
 func endText(game string, e seatEvent) string {
 	text := fmt.Sprintf("timewalk: game %s ended.", game)
 	if e.View.Winner != nil && *e.View.Winner != "" {
 		text += fmt.Sprintf(" %s won.", *e.View.Winner)
 	}
-	return text
+	return text + " " + noteSuggestion
 }
 
 // dialEvents opens wss://<endpoint>/seats/<seat>/events with the MicroVM
@@ -348,5 +470,10 @@ func runWatch(args []string, out io.Writer) error {
 	}
 	ctx, cancel := signalContext()
 	defer cancel()
-	return liveWatcher(jsonLines(out), os.Stderr, session.FromEnv().ID).run(ctx)
+	id := session.FromEnv().ID
+	w := liveWatcher(jsonLines(out), os.Stderr, id)
+	if id != "" {
+		w.livePath = livePath(authConfig().Dir, id)
+	}
+	return w.run(ctx)
 }

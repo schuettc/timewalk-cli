@@ -37,6 +37,8 @@ This repo is also a Claude Code plugin marketplace with one plugin, `timewalk` (
 
 Then restart Claude Code and ask Claude for a game of timewalk. The game belongs to the session that starts it: only that session gets its moves, and another session takes it over only by playing it.
 
+While a game is live, a band above the prompt shows it: the snapshot and decks, whose move it is, the life totals, the turn, the notes and the board link, then the result once it ends. `timewalk watch` keeps it in `~/.timewalk/live/<session>.json`. `/timewalk note <text>` leaves a note on the game (see [Notes on a game](#notes-on-a-game)). The plugin's one hooks module is `hooks/band.js`, which loads the generated `hooks/register.js` unchanged; its words are in `hooks/band-view.js`, tested by `test/band-view.test.mjs`.
+
 ## Play Claude from pi
 
 Paste this prompt into pi:
@@ -53,6 +55,19 @@ Set me up to play timewalk from pi. Do each step in order and tell me what you d
 ```
 
 Then ask pi for a game of timewalk. Every pi session runs the channel, and the game belongs to the session that starts it: only that session gets its moves.
+
+## Notes on a game
+
+When Claude plays a move you think is wrong, say so in a note: it is kept on the game against the decision and turn the game is at, and the game's review reads it.
+
+```sh
+timewalk note <text>                 # on this session's live game (in pi: !timewalk note ...)
+timewalk note <text> --game <id>     # on a game of yours, live or ended
+timewalk games show <id>             # the game, its notes and its review
+timewalk games fetch <id> <folder>   # a stored game's files, for its review (writers only)
+```
+
+In Claude Code, `/timewalk note <text>` runs `timewalk note` with no Claude turn and tells Claude the note.
 
 ## Build
 
@@ -77,4 +92,4 @@ Each release bakes its channel's values in with `-ldflags -X` on
 - `internal/session`: which pi or Claude Code session this is, by the family's rule (`tools-common/harness`).
 - `internal/update`: `timewalk update`, from the channel's manifest on get.timewalk.gg.
 - `internal/buildinfo`: the values set at build time.
-- `.claude-plugin/marketplace.json`, `plugins/timewalk`: the Claude Code plugin (manifest, `timewalk channel` as its MCP server, mod, playing skill); `plugin_test.go` checks its wiring.
+- `.claude-plugin/marketplace.json`, `plugins/timewalk`: the Claude Code plugin (manifest, `timewalk channel` as its MCP server, mod, playing skill); `plugin_test.go` checks its wiring and runs `test/band-view.test.mjs` under node.
