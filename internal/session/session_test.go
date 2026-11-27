@@ -14,7 +14,7 @@ func TestResolve(t *testing.T) {
 		{name: "pi", agent: "pi-1", wantID: "pi-1"},
 		{name: "Claude Code", claude: "cc-1", wantID: "cc-1", wantClaude: true},
 		{name: "Claude Code launched from pi", claude: "cc-1", agent: "pi-1", wantID: "cc-1", wantClaude: true},
-		{name: "bridge child of a pi session", claude: "cc-1", agent: "pi-1", kid: "1", wantID: "pi-1"},
+		{name: "bridge child of a pi session, under Claude Code", claude: "cc-1", agent: "pi-1", kid: "1", wantID: "pi-1", wantClaude: true},
 		{name: "marker with no agent id", claude: "cc-1", kid: "1", wantID: "cc-1", wantClaude: true},
 		{name: "marker not 1", claude: "cc-1", agent: "pi-1", kid: "true", wantID: "cc-1", wantClaude: true},
 		{name: "bridge child, no Claude id", agent: "pi-1", kid: "1", wantID: "pi-1"},

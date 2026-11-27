@@ -89,6 +89,8 @@ var (
 	errNoSession = errors.New("no harness session")
 	errRenew     = errors.New("token due for renewal")
 	errEnded     = errors.New("game ended")
+	// errMoved is the game no longer being this session's: another session took it over.
+	errMoved = errors.New("game moved to another session")
 )
 
 // run follows the live game until ctx is done or watch must stop.
@@ -137,7 +139,7 @@ func (w *watcher) run(ctx context.Context) error {
 			case errors.Is(err, errRenew):
 				lost = lostFirst
 				continue
-			case errors.Is(err, errEnded):
+			case errors.Is(err, errEnded), errors.Is(err, errMoved):
 				lost = lostFirst
 				wait = noGameEvery
 			default:
@@ -200,39 +202,48 @@ func (w *watcher) follow(ctx context.Context, a api.GameAccess) error {
 			if m.err != nil {
 				return m.err
 			}
-			if w.handle(a.GameId, m.data) {
-				return errEnded
+			if err := w.handle(ctx, a.GameId, m.data); err != nil {
+				return err
 			}
 		}
 	}
 }
 
-// handle prints what one event says, if anything, and reports whether the game ended.
-func (w *watcher) handle(game string, data []byte) bool {
+// handle prints what one event says, if anything: errEnded once the game
+// ended, errMoved when the game is no longer this session's.
+func (w *watcher) handle(ctx context.Context, game string, data []byte) error {
 	var e seatEvent
 	if err := json.Unmarshal(data, &e); err != nil {
 		w.logf("timewalk watch: game %s sent %.200s: %v", game, data, err)
-		return false
+		return nil
 	}
 	if e.View.GameOver {
 		if !w.ended[game] {
 			w.ended[game] = true
 			w.emit(watchLine{Text: endText(game, e), Report: game + ".end"})
 		}
-		return true
+		return errEnded
 	}
 	if e.Decision == nil {
-		return false
+		return nil
 	}
 	if last, ok := w.told[game]; ok && last == e.Decision.ID {
-		return false
+		return nil
+	}
+	// The socket's access was checked when it opened; another session may
+	// have taken the game over since, so ask again before telling a move.
+	switch a, err := w.access(ctx); {
+	case errors.Is(err, api.ErrNoLiveGame), err == nil && a.GameId != game:
+		return errMoved
+	case err != nil:
+		return err
 	}
 	w.told[game] = e.Decision.ID
 	w.emit(watchLine{
 		Text:   fmt.Sprintf("timewalk: your move in game %s (%s). Call next_decision for game %s, then choose.", game, where(e), game),
 		Report: fmt.Sprintf("%s.%d", game, e.Decision.ID),
 	})
-	return false
+	return nil
 }
 
 // where is the game's position in a few words: turn 3, MAIN1.

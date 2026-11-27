@@ -338,3 +338,48 @@ func TestWatchStopsWithNoSession(t *testing.T) {
 	default:
 	}
 }
+
+// Another session took the game over while the socket stays open: the watcher
+// asks again before each move line, emits nothing and goes back to waiting
+// for a game of its own.
+func TestWatchStopsDeliveringOnceTheGameMovesToAnotherSession(t *testing.T) {
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	moved := false
+	h := newHarness(func(context.Context) (api.GameAccess, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if moved {
+			return api.GameAccess{}, api.ErrNoLiveGame
+		}
+		return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
+	}, nil, now)
+	waits := make(chan time.Duration, 8)
+	h.w.after = func(d time.Duration) <-chan time.Time {
+		waits <- d
+		return nil
+	}
+	h.start()
+	defer h.stop()
+
+	c := seat.next(t)
+	<-waits // the renewal timer
+	c.send(t, event(2, "MAIN1", 4, false, ""))
+	if l := h.line(t); l.Report != testGame+".4" {
+		t.Fatalf("line = %+v", l)
+	}
+	mu.Lock()
+	moved = true
+	mu.Unlock()
+	c.send(t, event(2, "MAIN1", 5, false, ""))
+	h.none(t)
+	select {
+	case d := <-waits:
+		if d != noGameEvery {
+			t.Errorf("then waited %s, want %s (no game of its own)", d, noGameEvery)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("watch kept the socket open after the game moved")
+	}
+}

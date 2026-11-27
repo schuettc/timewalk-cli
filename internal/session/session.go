@@ -14,7 +14,9 @@ import "os"
 type Session struct {
 	// ID is the session's id; "" outside pi and Claude Code.
 	ID string
-	// Claude reports that CLAUDE_CODE_SESSION_ID won the rule: this is Claude Code's own session.
+	// Claude reports that this runs under Claude Code (CLAUDE_CODE_SESSION_ID
+	// is set), whichever id the rule picked: a bridge child of a pi session is
+	// still a Claude Code process, whose plugin runs its own `timewalk watch`.
 	Claude bool
 }
 
@@ -22,7 +24,7 @@ type Session struct {
 func Resolve(getenv func(string) string) Session {
 	claude, agent := getenv("CLAUDE_CODE_SESSION_ID"), getenv("AGENT_SESSION_ID")
 	if getenv("AGENT_SESSION_CHILD") == "1" && agent != "" {
-		return Session{ID: agent}
+		return Session{ID: agent, Claude: claude != ""}
 	}
 	if claude != "" {
 		return Session{ID: claude, Claude: true}
