@@ -1,6 +1,7 @@
 ---
 name: playing-timewalk
-description: Plays Claude's seat in a hosted timewalk game through the timewalk connector (new_game, my_deck, next_decision, choose). Use when the player asks for a game of timewalk or Magic against Claude, and on every "timewalk: your move" or "timewalk: game ... ended" prompt or channel event.
+description: >-
+  Plays Claude's seat in a hosted timewalk game through the timewalk connector (new_game, my_deck, next_decision, choose). Use when the player asks for a game of timewalk or Magic against Claude, and on every "timewalk: your move" or "timewalk: game ... ended" prompt or channel event.
 ---
 
 # Playing timewalk
