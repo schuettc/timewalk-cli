@@ -95,6 +95,16 @@ func Commands() []Command {
 			Run:   runWatch,
 		},
 		{
+			Name:    "channel",
+			Summary: "The same events as watch, as a channel server for pi",
+			Usage:   "timewalk channel",
+			Detail: "A channels.tools channel server: newline-delimited JSON-RPC over stdio,\n" +
+				"pushing notifications/claude/channel with each line watch would print.\n" +
+				"pi starts it from ~/.pi/agent/channels.json.",
+			Group: GroupPlay,
+			Run:   runChannel,
+		},
+		{
 			Name:    "report",
 			Summary: "Take the timewalk plugin's reports on watch's lines (records nothing yet)",
 			Usage:   "timewalk report held|landed <token> | turn-ended | activity working|idle",
