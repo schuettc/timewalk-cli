@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -381,5 +382,138 @@ func TestWatchStopsDeliveringOnceTheGameMovesToAnotherSession(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("watch kept the socket open after the game moved")
+	}
+}
+
+// lifeEvent is a SeatEvent with both sides' life; Claude is "Claude", the
+// player "Court".
+func lifeEvent(turn, claudeLife, youLife, decision int, over bool, winner string) string {
+	d := "null"
+	if decision >= 0 {
+		d = fmt.Sprintf(`{"id":%d,"kind":"PRIORITY","prompt":"Cast a spell?","options":[],"min":0,"max":1,"alone":[]}`, decision)
+	}
+	w := "null"
+	if winner != "" {
+		w = fmt.Sprintf("%q", winner)
+	}
+	return fmt.Sprintf(`{"view":{"turn":%d,"phase":"MAIN1","activePlayer":"Claude","priorityPlayer":"Claude","you":{"name":"Claude","life":%d},"opponent":{"name":"Court","life":%d},"stack":[],"log":[],"revealed":[],"gameOver":%t,"winner":%s,"cardText":{}},"decision":%s}`,
+		turn, claudeLife, youLife, over, w, d)
+}
+
+// waitLive reads the live file until want accepts it.
+func waitLive(t *testing.T, path string, want func(liveState) bool) liveState {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s, err := readLive(path)
+		if err == nil && want(s) {
+			return s
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("live file never matched: %+v (%v)", s, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestWatchKeepsTheLiveFileForTheBand(t *testing.T) {
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	h := newHarness(func(context.Context) (api.GameAccess, error) {
+		a := access(seat.srv.URL, "mvm1", now.Add(time.Hour))
+		a.BoardUrl = "https://play.timewalk.gg/g/" + testGame
+		return a, nil
+	}, never, now)
+	path := filepath.Join(t.TempDir(), "live", "cc-1.json")
+	h.w.livePath = path
+	h.w.info = func(_ context.Context, a api.GameAccess) (gameInfo, error) {
+		if a.Token != "mvm1" {
+			t.Errorf("info asked with token %q", a.Token)
+		}
+		return gameInfo{Snapshot: "extended-oath-trix", Decks: map[int]string{1: "oath-of-druids", 2: "sligh"}}, nil
+	}
+	h.start()
+	defer h.stop()
+
+	c := seat.next(t)
+	c.send(t, lifeEvent(1, 20, 20, -1, false, ""))
+	s := waitLive(t, path, func(s liveState) bool { return s.Turn == 1 })
+	want := liveState{
+		GameID: testGame, Snapshot: "extended-oath-trix", BoardURL: "https://play.timewalk.gg/g/" + testGame,
+		Claude: liveSide{Seat: 1, Deck: "oath-of-druids", Life: 20}, You: liveSide{Seat: 2, Deck: "sligh", Life: 20},
+		Move: "you", Turn: 1, UpdatedAt: now,
+	}
+	if s != want {
+		t.Errorf("live = %+v\nwant   %+v", s, want)
+	}
+
+	// A note kept meanwhile: watch keeps its count.
+	s.Notes = 1
+	if err := writeLive(path, s); err != nil {
+		t.Fatal(err)
+	}
+	c.send(t, lifeEvent(4, 14, 20, 31, false, ""))
+	h.line(t)
+	s = waitLive(t, path, func(s liveState) bool { return s.Turn == 4 })
+	if s.Move != "claude" || s.Claude.Life != 14 || s.You.Life != 20 || s.Notes != 1 {
+		t.Errorf("live = %+v, want Claude's move at 14 - 20 with 1 note", s)
+	}
+
+	c.send(t, lifeEvent(9, 3, 0, -1, true, "Claude"))
+	h.line(t)
+	s = waitLive(t, path, func(s liveState) bool { return s.Over })
+	if s.Winner != "claude" || s.Move != "" || s.Turn != 9 || s.Notes != 1 {
+		t.Errorf("live = %+v, want Claude won on turn 9 with 1 note", s)
+	}
+}
+
+// A new game replaces the file whole: the last game's notes don't carry over.
+func TestWatchStartsTheLiveFileAfreshForANewGame(t *testing.T) {
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	h := newHarness(func(context.Context) (api.GameAccess, error) {
+		return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
+	}, never, now)
+	path := filepath.Join(t.TempDir(), "cc-1.json")
+	if err := writeLive(path, liveState{GameID: "an-older-game", Notes: 2, Over: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.w.livePath = path
+	h.w.info = func(context.Context, api.GameAccess) (gameInfo, error) { return gameInfo{}, fmt.Errorf("down") }
+	h.start()
+	defer h.stop()
+	seat.next(t).send(t, lifeEvent(1, 20, 20, -1, false, ""))
+	s := waitLive(t, path, func(s liveState) bool { return s.GameID == testGame })
+	if s.Notes != 0 || s.Over {
+		t.Errorf("live = %+v, want a fresh file", s)
+	}
+}
+
+// The game server's own routes give the band its snapshot and decks.
+func TestGameInfoReadsTheRulesAndBothDecks(t *testing.T) {
+	var auth []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = append(auth, r.Header.Get("X-aws-proxy-auth"))
+		switch r.URL.Path {
+		case "/rules":
+			_, _ = w.Write([]byte(`{"snapshot":"extended-oath-trix","window":"w"}`))
+		case "/seats/1/deck":
+			_, _ = w.Write([]byte(`{"deck":"oath-of-druids","deckMd":""}`))
+		case "/seats/2/deck":
+			_, _ = w.Write([]byte(`{"deck":"sligh","deckMd":""}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	got, err := httpGameInfo(context.Background(), api.GameAccess{Endpoint: srv.URL + "/", Token: "mvm1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Snapshot != "extended-oath-trix" || got.Decks[1] != "oath-of-druids" || got.Decks[2] != "sligh" {
+		t.Errorf("info = %+v", got)
+	}
+	if strings.Join(auth, ",") != "mvm1,mvm1,mvm1" {
+		t.Errorf("X-aws-proxy-auth = %v", auth)
 	}
 }

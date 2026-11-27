@@ -37,6 +37,8 @@ This repo is also a Claude Code plugin marketplace with one plugin, `timewalk` (
 
 Then restart Claude Code and ask Claude for a game of timewalk. The game belongs to the session that starts it: only that session gets its moves, and another session takes it over only by playing it.
 
+While a game is live, a band above the prompt shows it: the snapshot and decks, whose move it is, the life totals, the turn, the notes and the board link, then the result once it ends. `timewalk watch` keeps it in `~/.timewalk/live/<session>.json`. `/timewalk note <text>` leaves a note on the game (see [Notes on a game](#notes-on-a-game)). The plugin's one hooks module is `hooks/band.js`, which loads the generated `hooks/register.js` unchanged; its words are in `hooks/band-view.js`, tested by `test/band-view.test.mjs`.
+
 ## Play Claude from pi
 
 Paste this prompt into pi:
@@ -90,4 +92,4 @@ Each release bakes its channel's values in with `-ldflags -X` on
 - `internal/session`: which pi or Claude Code session this is, by the family's rule (`tools-common/harness`).
 - `internal/update`: `timewalk update`, from the channel's manifest on get.timewalk.gg.
 - `internal/buildinfo`: the values set at build time.
-- `.claude-plugin/marketplace.json`, `plugins/timewalk`: the Claude Code plugin (manifest, `timewalk channel` as its MCP server, mod, playing skill); `plugin_test.go` checks its wiring.
+- `.claude-plugin/marketplace.json`, `plugins/timewalk`: the Claude Code plugin (manifest, `timewalk channel` as its MCP server, mod, playing skill); `plugin_test.go` checks its wiring and runs `test/band-view.test.mjs` under node.

@@ -1,6 +1,6 @@
 {
-  "description": "Starts a turn with each timewalk event",
+  "description": "Starts a turn with each timewalk event, draws the live game above the prompt, and adds /timewalk note",
   "modules": [
-    "./register.js"
+    "./band.js"
   ]
 }
