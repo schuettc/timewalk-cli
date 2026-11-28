@@ -9,8 +9,6 @@ Court has already set you up:
 - invitations to three GitHub repositories: `schuettc/timewalk`, `schuettc/timewalk-table` and `schuettc/timewalk-cli`. Accept each one from the email or from github.com/notifications. You need `timewalk-cli` to install timewalk in Claude Code.
 - your email on timewalk's sign-in list.
 
-After your first sign-in (step 2), tell Court, who then lets you play.
-
 ## 2. Install the timewalk command and sign in
 
 On macOS or Linux:
@@ -27,7 +25,7 @@ iwr https://get.timewalk.gg/install.ps1 -useb | iex
 timewalk login
 ```
 
-`timewalk login` opens your browser: sign in with the email you sent. Then run `timewalk status`. Once Court has let you in, it says you're a writer.
+`timewalk login` opens your browser: sign in with your email (the one Court has on timewalk's sign-in list). That's all you need to play; `timewalk status` shows who you're signed in as.
 
 ## 3. Add timewalk to Claude Code
 
