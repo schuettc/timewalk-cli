@@ -6,7 +6,7 @@ timewalk lets you play a game of Magic from a past season against Claude. Claude
 
 Court has already set you up:
 
-- invitations to three GitHub repositories: `schuettc/timewalk`, `schuettc/timewalk-table` and `schuettc/timewalk-cli`. Accept each one from the email or from github.com/notifications. You need `timewalk-cli` to install timewalk in Claude Code.
+- invitations to three GitHub repositories: `schuettc/timewalk`, `schuettc/timewalk-table` and `schuettc/timewalk-cli`. Accept each one from the email or from github.com/notifications.
 - your email on timewalk's sign-in list.
 
 ## 2. Install the timewalk command and sign in
@@ -25,7 +25,7 @@ iwr https://get.timewalk.gg/install.ps1 -useb | iex
 timewalk login
 ```
 
-`timewalk login` opens your browser: sign in with your email (the one Court has on timewalk's sign-in list). That's all you need to play; `timewalk status` shows who you're signed in as.
+`timewalk login` opens your browser: sign in with your email (the one Court has on timewalk's sign-in list). That's all you need to play. `timewalk status` shows who you're signed in as; its "Access: none" line is about the game store, not playing, so you can ignore it.
 
 ## 3. Add timewalk to Claude Code
 
@@ -76,10 +76,4 @@ When Claude plays a move you think is wrong, say so, in your own words:
 
 ## 7. What happens to your notes
 
-About fifteen minutes after a game ends, the game is reviewed with your notes. The review suggests changes to Claude's playbook. Court reads the suggestions and your notes, keeps the good ones, and the playbook changes. Your notes are the most useful thing a game produces, so leave them freely.
-
-To see a game, its notes and its review:
-
-```sh
-timewalk games show <game id>
-```
+About fifteen minutes after a game ends with a winner (including when you concede), the game is reviewed with your notes. A game you ask Claude to end without a winner isn't reviewed, so if you want your notes used, play on or concede. The review suggests changes to Claude's playbook. Court reads the suggestions and your notes, keeps the good ones, and the playbook changes. Your notes are the most useful thing a game produces, so leave them freely.
