@@ -63,6 +63,73 @@ func TestPluginWiring(t *testing.T) {
 	}
 }
 
+// The plugin's skills: each is plugins/timewalk/skills/<name>/SKILL.md with
+// frontmatter naming it, its description a folded block (an unquoted one with
+// ": " in it is a YAML mapping, and pi skips the skill), and the contributor
+// skills read and submit through the connector's tools. The marketplace and the
+// README say how to contribute.
+func TestPluginSkills(t *testing.T) {
+	skills := map[string][]string{
+		"playing-timewalk": {"new_game", "next_decision", "choose"},
+		"contribute-playbook": {
+			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
+			".claude/skills/draft-playbook/SKILL.md", ".claude/skills/draft-playbook/KINDS.md",
+			".claude/skills/draft-knowledge/STYLE.md",
+			"[[player-<handle>]]", "[[game-<id>]]", "[[source-N]]", "~/timewalk-contrib/<id>/sources/",
+			"presign_submission_upload(snapshot, files)", "submit(id, snapshot, handle, note)", "list_submissions()",
+		},
+		"contribute-snapshot": {
+			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
+			".claude/skills/research-window/SKILL.md", ".claude/skills/harvest-decks/SKILL.md",
+			".claude/skills/draft-knowledge/SKILL.md", "verbatim",
+			"[[player-<handle>]]", "[[game-<id>]]", "[[source-N]]", "~/timewalk-contrib/<id>/sources/",
+			"presign_submission_upload(snapshot, files)", "submit(id, snapshot, handle, note)", "list_submissions()",
+		},
+	}
+	entries, err := os.ReadDir("plugins/timewalk/skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for _, e := range entries {
+		dirs = append(dirs, e.Name())
+	}
+	if len(dirs) != len(skills) {
+		t.Errorf("plugins/timewalk/skills = %v, want the %d skills this test checks", dirs, len(skills))
+	}
+	for name, wants := range skills {
+		b, err := os.ReadFile("plugins/timewalk/skills/" + name + "/SKILL.md")
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		body := string(b)
+		if head := "---\nname: " + name + "\ndescription: >-\n  "; !strings.HasPrefix(body, head) {
+			t.Errorf("%s: frontmatter does not open with %q", name, head)
+		}
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
+		}
+	}
+
+	var market struct {
+		Plugins []struct{ Description string }
+	}
+	readJSON(t, ".claude-plugin/marketplace.json", &market)
+	if len(market.Plugins) != 1 || !strings.Contains(market.Plugins[0].Description, "contribute-playbook") || !strings.Contains(market.Plugins[0].Description, "contribute-snapshot") {
+		t.Errorf("marketplace description does not name the contributor skills: %+v", market.Plugins)
+	}
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(readme), "## Contribute snapshots and playbooks") {
+		t.Error("README lacks its Contribute snapshots and playbooks section")
+	}
+}
+
 func readJSON(t *testing.T, path string, v any) {
 	t.Helper()
 	b, err := os.ReadFile(path)
