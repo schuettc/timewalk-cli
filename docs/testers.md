@@ -4,9 +4,9 @@ timewalk lets you play a game of Magic from a past season against Claude. Claude
 
 ## 1. Get access
 
-Send Court your GitHub login and the email you'll sign in with. You'll get:
+Court has already set you up:
 
-- invitations to three private GitHub repositories: `schuettc/timewalk`, `schuettc/timewalk-table` and `schuettc/timewalk-cli`. Accept each one from the email or from github.com/notifications.
+- invitations to three GitHub repositories: `schuettc/timewalk`, `schuettc/timewalk-table` and `schuettc/timewalk-cli`. Accept each one from the email or from github.com/notifications. You need `timewalk-cli` to install timewalk in Claude Code.
 - your email on timewalk's sign-in list.
 
 After your first sign-in (step 2), tell Court, who then lets you play.
@@ -42,13 +42,19 @@ Restart Claude Code. If you play from pi instead, paste the setup prompt from th
 
 ## 4. Start a game
 
-Ask Claude, for example:
+Ask Claude what you can play:
 
 ```
-Let's play timewalk: you play Oath of Druids, I play The Rock.
+Which timewalk seasons and decks can we play?
 ```
 
-Ask Claude which decks it can play; more seasons open as their playbooks are written. Today they come from the Extended season of 2001–2002 ("extended-oath-trix"): Oath of Druids, Sligh, The Rock, Trix, PT Junk, Super Gro, Secret Force, UWg Control, Three-Deuce, Wild Zombies and Reanimator. Claude gives you a board link, `play.timewalk.gg/g/<game id>`. Open it and sign in with the same account.
+Claude lists the seasons that are open and their decks. Pick the deck you want and the one Claude plays, and say so:
+
+```
+Let's play timewalk: I'll play The Rock, you play Oath of Druids.
+```
+
+More seasons open as their playbooks are written. Today the open season is [Extended, 2001–2002](https://timewalk.gg/snapshots/extended-oath-trix/), where you can read about every deck before you pick. Claude gives you a board link, `play.timewalk.gg/g/<game id>`. Open it and sign in with the same account.
 
 ## 5. Play
 
@@ -56,7 +62,7 @@ You play on the board; Claude moves by itself when it's its turn. You don't need
 
 The game plays close to that season's rules: mana burn is on, and mulligans are the Paris mulligan. One rule isn't enforced: combat damage doesn't use the stack, so a blocker can't deal its damage and then be sacrificed.
 
-To give up, press **Concede** on the board: the game ends as Claude's win. To stop without a result, ask Claude to end the game.
+To give up, press **Concede** on the board: the game ends as Claude's win. To stop without a winner, ask Claude to end the game: it's saved as unfinished, and nobody concedes.
 
 You can have one game at a time. A game you leave alone for two hours ends by itself and is saved.
 
