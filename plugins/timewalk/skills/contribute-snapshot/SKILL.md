@@ -6,46 +6,60 @@ description: >-
 
 # Contributing a snapshot
 
-A snapshot is one metagame era of a format: its dates (atlas windows), a `snapshot.json`, and one stock decklist per archetype. You research it and harvest its decks the way the timewalk repo's `research-window` and `harvest-decks` skills do, then send it to the maintainer, who verifies it, reviews it and opens the pull request.
+You research the era and harvest its decks the way the timewalk repo's own `research-window` and `harvest-decks` skills do, then send the snapshot to the maintainer, who verifies it, reviews it and opens the pull request. The method is theirs; this file says only what changes when you work outside the repo.
 
-## The one rule that matters most
-
-**Decklists are transcribed verbatim from a saved source, never from memory.** A snapshot's lists go live on the site when it merges and are what visitors print from. Every list comes from a page you saved (below) or an archived `src-` record you read with `read_source`; every line is `N Card Name` exactly as the source prints it, main and sideboard, never rounded, fixed or filled in. A card name the source misspells is written in its Scryfall name and declared in the deck's `flags:` as `verbatim-exception: <Canonical Name> — <source spelling>`. A list you can't source is left out and said so.
+**Decklists are transcribed verbatim from a saved source, never from memory.** A snapshot's lists go live on the site when it merges and are what visitors print from. Every list comes from a page you saved (below) or an archived `src-` record you read with `read_source`, exactly as harvest-decks says. A list you can't source is left out, and you say so.
 
 ## Reading: everything comes through the tools
 
+The contributor has no timewalk checkout and no archive. Read every input with the timewalk connector's tools:
+
 - `list_content()`: the snapshots that exist, by format. Check the era isn't already captured.
-- `read_content(path)`: one file under `snapshots/`, `atlas/`, `archive/manifest/` or `.claude/skills/draft-*/`. The atlas is the ground truth for what was legal: `atlas/formats.json`, `atlas/windows/<format>.json` (each window's legal sets and banned/restricted list), `atlas/events/<format>.jsonl` (known events).
-- `read_source(src)`: an archived source's extract. Search `archive/manifest/sources.jsonl` first: the archive may already hold the era's event pages.
-- Read one finished snapshot of the same format in full (`snapshot.json`, `notes.md`, a deck's `deck.md`, `options.md` and `notes.md`) and copy its shapes exactly. `extended-oath-trix` is a complete one.
-- Read `.claude/skills/draft-knowledge/SKILL.md` for the recipe doctrine and the provenance tags, and its `STYLE.md` before writing any title, blurb or other reader-facing words.
+- `read_content(path)`: one file under `snapshots/`, `atlas/`, `archive/manifest/` or `.claude/skills/`.
+- `read_source(src)`: an archived source's text by its `src-NNNNNN` id. Search `archive/manifest/sources.jsonl` first: the archive may already hold the era's event pages.
 
-## Method
+Before starting, read the method with `read_content`, in full, and follow it:
 
-1. **Ask the contributor their handle once**: the name their own-play claims carry (`[[player-<handle>]]`).
-2. **Pick the range.** An era is a stretch where the field's shape holds, expressed as contiguous atlas windows. Say what kind of boundary each end is: a ban or set the field responded to, or an observed shift, cited.
-3. **Hunt and save sources.** Event pages, decklist pages and metagame articles (mtgtop8's `/mtgo?d=<id>` plaintext export for a list, Wizards coverage, the Wayback copy of a dead page). Save each page's raw bytes before reading it for a claim (below).
-4. **Anchor and slate.** Name 1 to 2 defining events, and for each archetype with real presence its role in the reader-clean taxonomy ("Artifact aggro", "Big-mana ramp") and its candidate lists. Write it as the unit's `notes.md` dossier (atlas state, anchor, archetype landscape with tags, a source table). **Stop and show the contributor the anchor and slate table** before harvesting; a thin era is said to be thin, never filled.
-5. **Harvest, one archetype at a time.** Save every candidate list. The stock build is the majority configuration across them, else the anchor's highest finish; say which you compared in the deck's `notes.md`. Write `deck.md` (frontmatter `player`, `event`, `event_date`, `finish`, `format`, `role`, `source`, `source_url`, `flags`, an archetype-clean H1, `## Decklist`) and `options.md` from the runners-up, following the example snapshot and harvest-decks' Options rules: a fence ```` ```options ````, each line the variant's total copies, every card the variant needs more of than the base, each entry citing its list.
-6. **Check what the gate will check.** Every card name against Scryfall (`https://api.scryfall.com/cards/named?exact=<name>`), every card legal and not banned in the deck's window per the atlas, 60 and 15 unless the source shows otherwise (then `nonstandard-size: <reason>` in `flags:`). The maintainer runs `deck_verify` and `content_check` when they take it; you catch what you can first.
-7. **Prose is optional.** The era story and each deck's How it plays follow draft-knowledge and STYLE.md if the contributor wants them; a snapshot of verified lists alone is a finished submission.
+1. `.claude/skills/research-window/SKILL.md`: the range, the anchor, the archetype landscape, the dossier, and its stop for approval.
+2. `.claude/skills/harvest-decks/SKILL.md`: the stock build, verbatim transcription and its opt-outs, the deck file, `## Options`.
+3. `.claude/skills/draft-knowledge/SKILL.md` and `.claude/skills/draft-knowledge/STYLE.md`: the provenance tags, and the rules for any title, blurb or prose.
+
+Read one finished snapshot of the same format in full (`snapshot.json`, `notes.md`, a deck's `deck.md`, `options.md` and `notes.md`) and copy its shapes. `snapshots/extended-oath-trix/` is a complete one.
 
 ## What's different outside the repo
 
-- **No scripts.** `scaffold_snapshot.py`, `archive_fetch.py`, `deck_verify.py` and `content_check.py` are the maintainer's. Write `snapshot.json` by hand in the example's shape (`format`, `slug`, `title`, `windows`, `blurb`); the folder is `<format>-<slug>`.
-- **Sources are saved locally.** Fetch each page's raw bytes into `~/timewalk-contrib/<id>/sources/source-N.<ext>` and add one line to `~/timewalk-contrib/<id>/sources/sources.jsonl`:
+- **Ask the contributor their handle once**, at the start: the name their own-play claims will carry.
+- **The approval stop is the contributor's.** Where research-window stops for the maintainer, show the contributor the anchor and slate table and wait for their go. The maintainer reviews the whole submission later.
+- **No scripts.** `scaffold_snapshot.py`, `archive_fetch.py`, `deck_verify.py`, `content_check.py` and the `git` steps belong to the maintainer, who runs them when taking the submission. Instead:
+  - Write `snapshot.json` by hand in the example's shape (`format`, `slug`, `title`, `windows`, `blurb`), with windows taken from `atlas/windows/<format>.json`. The folder is `<format>-<slug>`.
+  - Do deck_verify's checks yourself. Check every card name against Scryfall (`https://api.scryfall.com/cards/named?exact=<name>`). Check every card is legal and not banned in the deck's window, per the atlas. Lists are 60 and 15 unless the source shows otherwise, then add the `nonstandard-size` flag.
+- **The sourcing playbook isn't readable here** (`docs/` isn't served). Its main traps:
+  - mtgtop8 pages are JS-rendered, so save the `/mtgo?d=<id>` plaintext export.
+  - For events before about 2003, Wizards' "Sideboard" coverage on the Wayback Machine carries the Top 8 lists.
+  - World Championship Deck products are the authority for Worlds finalists.
+- **Sources are saved locally, never read live and transcribed.** Where harvest-decks says to archive a page, fetch its raw bytes into `~/timewalk-contrib/<id>/sources/source-N.<ext>` (curl the page, or its Wayback copy). Add one line per source to `~/timewalk-contrib/<id>/sources/sources.jsonl`:
 
   ```json
   {"source": "source-1", "file": "source-1.html", "url": "<the page>", "wayback_url": null, "title": "<its title>", "fetched_at": "<ISO time>"}
   ```
 
-  Cite it as `[[source-N]]`, and use `source-N` where a deck's `source:` field takes a `src-` id. The maintainer's review archives each one and rewrites the tag to its new `src-` id. Until `presign_submission_upload` gives the submission's id, use `~/timewalk-contrib/draft/` and move the folder.
-- **Tags:** `[[src-NNNNNN]]` (already archived), `[[source-N]]` (saved by you), `[[inferred]]` with the reasoning in the sentence, `[[flag: ...]]`, `[[game-<id>]]` (a recorded timewalk game), and `[[player-<handle>]]` (the contributor's own play, only what they said).
-- **Write the files locally** under `~/timewalk-contrib/<id>/files/snapshots/<format>-<slug>/`, and show the contributor the slate and every decklist beside its source before submitting.
+  Read the raw bytes to transcribe. Cite a saved source as `[[source-N]]`, and use `source-N` where a deck's `source:` field takes a `src-` id. The maintainer's review archives each source and rewrites it to its new `src-` id. Until `presign_submission_upload` answers the submission's id, work in `~/timewalk-contrib/draft/`, then rename the folder.
+- **Tags.**
+  - Beside `[[src-NNNNNN]]`, `[[inferred]]` and `[[flag: ...]]`: `[[source-N]]` (saved by you) and `[[game-<id>]]` (a recorded timewalk game).
+  - `[[player-<handle>]]` marks the contributor's own play, and only what they said.
+- **Write the files locally**, by their path in the repo, under `~/timewalk-contrib/<id>/`. A deck goes at `~/timewalk-contrib/<id>/snapshots/<format>-<slug>/decks/<deck>/deck.md`. Before submitting, show the contributor every decklist beside its source.
+- **Prose is optional.** A snapshot of verified lists is a finished submission. The era story and each deck's How it plays follow draft-knowledge if the contributor wants them.
 
 ## Submitting
 
-1. `presign_submission_upload(snapshot, files)`: `snapshot` the new folder's name (`<format>-<slug>`, as `extended-oath-trix` is), `files` every file by its path inside the repo (`snapshots/<format>-<slug>/decks/<deck>/deck.md`) and every source copy plus `sources.jsonl` under `sources/`. Its own description is the authority on names: if it asks for them another way, follow it and say each file's place in the note. It answers the submission's id and a PUT link per file.
-2. PUT each file to its link: `curl -fsS -X PUT --upload-file <file> '<link>'`. Every PUT must exit 0; retry a failure once, then stop and say which file failed.
-3. `submit(id, snapshot, handle, note)`: `note` for the maintainer: the range and its boundaries, the anchor, per deck the stock source and the lists compared, Options count, every `[[flag: ...]]` and `flags:` entry left, and how many new sources it carries.
-4. Tell the contributor it is waiting for the maintainer, and that `list_submissions()` shows its state (`waiting`, `taken` with the pull request, or `declined` with the maintainer's note).
+1. Call `presign_submission_upload(snapshot, files)`.
+   - `snapshot` is the new folder's name (`<format>-<slug>`, as `extended-oath-trix` is).
+   - `files` are the paths relative to `~/timewalk-contrib/<id>/`: every file under `snapshots/<format>-<slug>/`, and every source copy plus `sources/sources.jsonl`. Paths outside those two are refused.
+   - Leave `id` out on the first call: it answers the submission's id and a PUT link per file. To add files before submitting, call it again with `id`.
+2. PUT each file to its link: `curl -fsS -X PUT --upload-file <file> '<link>'`. Links last 15 minutes. Every PUT must exit 0. Retry a failure once with a fresh link, then stop and say which file failed.
+3. Call `submit(id, snapshot, handle, note)`. The `note` is for the maintainer and runs up to 2,000 characters. It covers:
+   - the range and its boundaries, and the anchor
+   - per deck: the stock source and the lists compared, and how many Options
+   - every `[[flag: ...]]` and `flags:` entry left
+   - how many new sources it carries
+4. Tell the contributor the submission is waiting for the maintainer. `list_submissions()` shows its state: `waiting`, `taken` with the pull request, or `declined` with the maintainer's note.

@@ -72,14 +72,15 @@ func TestPluginSkills(t *testing.T) {
 	skills := map[string][]string{
 		"playing-timewalk": {"new_game", "next_decision", "choose"},
 		"contribute-playbook": {
-			"list_content()", "read_content(path)", "read_source(src)",
+			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
 			".claude/skills/draft-playbook/SKILL.md", ".claude/skills/draft-playbook/KINDS.md",
 			".claude/skills/draft-knowledge/STYLE.md",
 			"[[player-<handle>]]", "[[game-<id>]]", "[[source-N]]", "~/timewalk-contrib/<id>/sources/",
 			"presign_submission_upload(snapshot, files)", "submit(id, snapshot, handle, note)", "list_submissions()",
 		},
 		"contribute-snapshot": {
-			"list_content()", "read_content(path)", "read_source(src)",
+			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
+			".claude/skills/research-window/SKILL.md", ".claude/skills/harvest-decks/SKILL.md",
 			".claude/skills/draft-knowledge/SKILL.md", "verbatim",
 			"[[player-<handle>]]", "[[game-<id>]]", "[[source-N]]", "~/timewalk-contrib/<id>/sources/",
 			"presign_submission_upload(snapshot, files)", "submit(id, snapshot, handle, note)", "list_submissions()",
