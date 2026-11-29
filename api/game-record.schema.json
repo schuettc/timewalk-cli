@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/subaud/timewalk-table/api/game-record.schema.json",
+  "title": "GameRecord",
+  "description": "A game's whole record, game.json in the game's folder ($XDG_STATE_HOME/timewalk-table/games/<id>/). The game server writes it when the game ends or is ended; the match runner then adds each Claude seat's transcript, usage and reasoning, and the reviewing model.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "ranBy", "startedAt", "endedAt", "seed", "snapshot", "era", "timewalkCommit", "seats", "decisions", "log", "finished", "winner", "unfinished", "turns"],
+  "properties": {
+    "schema": { "const": 1, "description": "This shape's version." },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9]{8}T[0-9]{4}Z-[0-9a-f]{6}$",
+      "description": "The game's UTC start time to the minute and six random hex characters, e.g. 20261125T2215Z-7f3a2c."
+    },
+    "ranBy": { "type": "string", "description": "Who ran the game (the user's login)." },
+    "startedAt": { "type": "string", "description": "When the game started (ISO 8601, UTC)." },
+    "endedAt": { "type": "string", "description": "When the record was written: the game's end, or when it was ended (ISO 8601, UTC)." },
+    "seed": { "type": "integer", "description": "The shuffle seed (a random one when none was given). Forge still varies on a seed: the game need not replay from it." },
+    "snapshot": { "type": "string", "description": "The timewalk snapshot, e.g. extended-oath-trix." },
+    "era": { "$ref": "#/$defs/Era" },
+    "timewalkCommit": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "The timewalk checkout's commit the decks and playbooks came from; null when it isn't a git checkout."
+    },
+    "seats": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/Seat" } },
+    "decisions": {
+      "type": "array",
+      "description": "Every decision a remote seat answered, in the order answered. Forge's AI asks none: its moves are in the log.",
+      "items": { "$ref": "#/$defs/Decision" }
+    },
+    "log": { "type": "array", "description": "Forge's whole game log, oldest first.", "items": { "$ref": "#/$defs/LogEntry" } },
+    "finished": { "type": "boolean", "description": "True when the game was played to its end." },
+    "winner": { "type": ["string", "null"], "description": "The winning seat's player name; null for a draw or an unfinished game." },
+    "unfinished": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Unfinished" }],
+      "description": "Why the game has no end; null when finished."
+    },
+    "turns": { "type": "integer", "minimum": 0, "description": "The turn the game ended on." },
+    "reviewModel": { "type": ["string", "null"], "description": "The model that wrote review.md (the match runner); null when there is no review." }
+  },
+  "$defs": {
+    "Era": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["window", "windowStart", "manaBurn", "mulligan", "notEnforced"],
+      "properties": {
+        "window": { "type": "string", "description": "The snapshot's first window, whose date sets the rules." },
+        "windowStart": { "type": "string", "description": "That window's first day (YYYY-MM-DD)." },
+        "manaBurn": { "type": "boolean" },
+        "mulligan": { "type": "string", "enum": ["Original", "Paris", "Vancouver", "London"] },
+        "notEnforced": { "type": "array", "items": { "type": "string" }, "description": "Rules of the era Forge doesn't play by." }
+      }
+    },
+    "Seat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seat", "label", "name", "deck", "decklist", "playbook"],
+      "properties": {
+        "seat": { "type": "integer", "enum": [1, 2] },
+        "label": { "type": "string", "description": "Who played it: claude:<model>, person:board, forge-ai, or remote when not said." },
+        "name": { "type": "string", "description": "The seat's player name in Forge and the log (the deck's slug, with (1) or (2) when both seats play one deck)." },
+        "deck": { "type": "string", "description": "The deck's slug in the snapshot." },
+        "decklist": { "type": "string", "description": "The deck's decklist block as written in its deck.md." },
+        "playbook": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Playbook" }],
+          "description": "The deck's playbook.md as given; null when it has none."
+        },
+        "transcript": { "type": "string", "description": "The file in the game's folder that holds this seat's Claude transcript (the match runner)." },
+        "usage": { "$ref": "#/$defs/Usage" }
+      }
+    },
+    "Playbook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "text"],
+      "properties": {
+        "file": { "type": "string", "description": "Its copy in the game's folder, e.g. playbook-seat1.md." },
+        "text": { "type": "string", "description": "The playbook as written, provenance marks and all." }
+      }
+    },
+    "Usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a headless Claude seat used, from its transcript's result line; fields are null when the transcript has none.",
+      "required": ["costUsd", "durationMs", "numTurns", "inputTokens", "outputTokens", "cacheReadTokens", "cacheCreationTokens"],
+      "properties": {
+        "costUsd": { "type": ["number", "null"] },
+        "durationMs": { "type": ["number", "null"] },
+        "numTurns": { "type": ["integer", "null"] },
+        "inputTokens": { "type": ["integer", "null"] },
+        "outputTokens": { "type": ["integer", "null"] },
+        "cacheReadTokens": { "type": ["integer", "null"] },
+        "cacheCreationTokens": { "type": ["integer", "null"] }
+      }
+    },
+    "Decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seat", "id", "kind", "turn", "phase", "prompt", "options", "min", "max", "alone", "pick", "logIndex", "view"],
+      "properties": {
+        "seat": { "type": "integer", "enum": [1, 2] },
+        "id": { "type": "integer", "description": "The decision's id, counted per seat (as in the API)." },
+        "kind": { "type": "string", "enum": ["PRIORITY", "CHOOSE", "ORDER", "ATTACK", "BLOCK", "PAY_MANA", "CLICK"] },
+        "turn": { "type": "integer" },
+        "phase": { "type": "string" },
+        "prompt": { "type": "string" },
+        "options": { "type": "array", "items": { "$ref": "#/$defs/Option" } },
+        "min": { "type": "integer" },
+        "max": { "type": "integer" },
+        "alone": { "type": "array", "items": { "type": "integer" } },
+        "pick": { "type": "array", "items": { "type": "integer" }, "description": "The option numbers the seat answered." },
+        "logIndex": { "type": "integer", "minimum": 0, "description": "How many log entries there were when it was answered." },
+        "view": {
+          "type": "object",
+          "required": ["turn", "phase", "you", "opponent", "stack", "log"],
+          "description": "The seat's view when it was asked: api/openapi.yaml's SeatView."
+        },
+        "reasoning": {
+          "type": ["string", "null"],
+          "description": "The text the seat's Claude wrote between the next_decision that showed it and the choose that answered it (the match runner); null when it wrote none, absent when there is no transcript."
+        }
+      }
+    },
+    "Option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "label", "card"],
+      "properties": {
+        "number": { "type": "integer" },
+        "label": { "type": "string" },
+        "card": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name"],
+              "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+            }
+          ]
+        }
+      }
+    },
+    "LogEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "message"],
+      "properties": {
+        "type": { "type": "string", "description": "Forge's GameLogEntryType name: TURN, PHASE, STACK_ADD, DAMAGE, ..." },
+        "message": { "type": "string" }
+      }
+    },
+    "Unfinished": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["why", "seat", "error"],
+      "properties": {
+        "why": { "type": "string" },
+        "seat": { "type": ["integer", "null"], "description": "The seat whose player stopped, when one did." },
+        "error": { "type": ["string", "null"], "description": "That seat's last error (from its transcript), when there is one." }
+      }
+    }
+  }
+}

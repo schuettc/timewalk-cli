@@ -76,4 +76,4 @@ When Claude plays a move you think is wrong, say so, in your own words:
 
 ## 7. What happens to your notes
 
-About fifteen minutes after a game ends with a winner (including when you concede), the game is reviewed with your notes. A game you ask Claude to end without a winner isn't reviewed, so if you want your notes used, play on or concede. The review suggests changes to Claude's playbook. Court reads the suggestions and your notes, keeps the good ones, and the playbook changes. Your notes are the most useful thing a game produces, so leave them freely.
+Every game that ends with a winner (including when you concede) is reviewed with your notes. A game you ask Claude to end without a winner isn't reviewed, so if you want your notes used, play on or concede. The review suggests changes to Claude's playbook. Court reads each finished game's review with its notes, keeps the good suggestions, and the playbook changes. Your notes are the most useful thing a game produces, so leave them freely.

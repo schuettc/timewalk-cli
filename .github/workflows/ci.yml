@@ -23,6 +23,8 @@ jobs:
           cache: true
       - name: generated API client matches api/timewalk-api.yaml
         run: ./scripts/api-gen-check.sh
+      - name: generated record and review types match api/*.schema.json
+        run: ./scripts/schema-gen-check.sh
       - name: gofmt
         run: |
           unformatted=$(gofmt -l .)

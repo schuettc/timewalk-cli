@@ -1,0 +1,26 @@
+[
+  {
+    "seat": 2,
+    "decisionId": "s2-d5",
+    "turn": 3,
+    "text": "Claude should have kept a blocker back for the Pup.",
+    "by": "user_jx",
+    "at": "2026-11-27T10:12:00Z"
+  },
+  {
+    "seat": 2,
+    "decisionId": null,
+    "turn": 9,
+    "text": "  Why no Oath on turn 2?  ",
+    "by": "user_jx",
+    "at": "2026-11-27T10:30:00Z"
+  },
+  {
+    "seat": null,
+    "decisionId": null,
+    "turn": null,
+    "text": "Good game.",
+    "by": null,
+    "at": null
+  }
+]

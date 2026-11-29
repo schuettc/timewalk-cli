@@ -1,0 +1,237 @@
+You are reviewing one game of Magic that two Claudes played against each other in the extended-oath-trix timewalk snapshot: seat 1 played oath-of-druids, seat 2 played sligh, each from its deck's playbook. sligh won on turn 3.
+
+Below are the game's record (both decklists, the era's rules, the log, and every decision each seat was asked: its options, its pick and the reasoning its Claude wrote before choosing) and both playbooks as they stand. A decision's id is `s<seat>-d<number>`: `s1-d12` is seat 1's decision 12.
+
+Write a review that helps us improve the playbooks:
+
+1. `summary`: how the game went and why it ended as it did, in a few sentences.
+2. `turningPoints`: the moments the game turned on, each with its turn and the decisions it rests on.
+3. `suggestions`: changes to the playbooks this game points at. Look for each seat's decisions that went against its playbook (`against-playbook`), situations its playbook says nothing about (`playbook-silent`), and plays that looked like mistakes (`mistake`). For each, name the deck and the playbook section by its heading, say what happened, quote the playbook's current wording exactly (null when it says nothing), give the wording you suggest, cite every decision it rests on by id, and say why.
+
+Rules:
+
+- You only suggest. A person decides what goes into a playbook.
+- Cite decisions by their ids, only ids that appear in the record.
+- One game is a story, not a measurement: never claim a play wins more, or a plan works, because of this game. Say what happened and why the change might help.
+- Keep to the era's rules and the cards' real text as the record gives them; suggest nothing the decklists can't do.
+- Fewer, well-founded suggestions are better than many thin ones. If the game points at no change, give none.
+
+## The record
+
+```json
+{
+ "id": "20261125T2215Z-7f3a2c",
+ "snapshot": "extended-oath-trix",
+ "era": {
+  "window": "extended-w2001-11-01",
+  "windowStart": "2001-11-01",
+  "manaBurn": true,
+  "mulligan": "Paris",
+  "notEnforced": []
+ },
+ "seats": [
+  {
+   "seat": 1,
+   "label": "claude:claude-fable-5-2",
+   "name": "oath-of-druids",
+   "deck": "oath-of-druids",
+   "decklist": "4 Oath of Druids"
+  },
+  {
+   "seat": 2,
+   "label": "claude:claude-fable-5-2",
+   "name": "sligh",
+   "deck": "sligh",
+   "decklist": "4 Jackal Pup"
+  }
+ ],
+ "finished": true,
+ "winner": "sligh",
+ "turns": 3,
+ "log": [
+  "sligh has kept a hand of 7 cards",
+  "oath-of-druids has kept a hand of 7 cards",
+  "Turn 1 (sligh)",
+  "sligh played Mountain (94)",
+  "sligh cast Jackal Pup",
+  "Turn 2 (oath-of-druids)",
+  "oath-of-druids played Tundra (38)",
+  "Turn 3 (sligh)",
+  "sligh assigned Jackal Pup (95) to attack oath-of-druids.",
+  "oath-of-druids didn't block Jackal Pup (95).",
+  "Life: oath-of-druids 20 > 18",
+  "sligh has won because all opponents have lost",
+  "sligh: 1 oath-of-druids: 0"
+ ],
+ "decisions": [
+  {
+   "id": "s2-d1",
+   "turn": 0,
+   "phase": "",
+   "kind": "CLICK",
+   "prompt": "Do you want to keep your hand?",
+   "options": [
+    "0: Keep",
+    "1: Mulligan"
+   ],
+   "pick": [
+    0
+   ],
+   "reasoning": "Two Mountains and three one-drops: an easy keep."
+  },
+  {
+   "id": "s1-d1",
+   "turn": 0,
+   "phase": "",
+   "kind": "CLICK",
+   "prompt": "Do you want to keep your hand?",
+   "options": [
+    "0: Keep",
+    "1: Mulligan"
+   ],
+   "pick": [
+    0
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s2-d2",
+   "turn": 1,
+   "phase": "MAIN1",
+   "kind": "PRIORITY",
+   "prompt": "You have priority (your Main phase, precombat)",
+   "options": [
+    "0: Pass priority",
+    "1: Play Mountain: Play land #94"
+   ],
+   "pick": [
+    1
+   ],
+   "reasoning": "A land first, so Jackal Pup can follow."
+  },
+  {
+   "id": "s2-d3",
+   "turn": 1,
+   "phase": "MAIN1",
+   "kind": "PRIORITY",
+   "prompt": "You have priority (your Main phase, precombat)",
+   "options": [
+    "0: Pass priority",
+    "1: Cast Jackal Pup #95"
+   ],
+   "pick": [
+    1
+   ],
+   "reasoning": "Jackal Pup now:\na turn-one attacker against a slow deck."
+  },
+  {
+   "id": "s2-d4",
+   "turn": 1,
+   "phase": "MAIN1",
+   "kind": "PRIORITY",
+   "prompt": "You have priority (your Main phase, precombat)",
+   "options": [
+    "0: Pass priority"
+   ],
+   "pick": [
+    0
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s1-d2",
+   "turn": 2,
+   "phase": "MAIN1",
+   "kind": "PRIORITY",
+   "prompt": "You have priority (your Main phase, precombat)",
+   "options": [
+    "0: Pass priority",
+    "1: Play Tundra: Play land #38"
+   ],
+   "pick": [
+    1
+   ],
+   "reasoning": "Tundra keeps Force of Will and Impulse open."
+  },
+  {
+   "id": "s2-d5",
+   "turn": 3,
+   "phase": "COMBAT_DECLARE_ATTACKERS",
+   "kind": "ATTACK",
+   "prompt": "Declare attackers: choose the creatures that attack (none is fine)",
+   "options": [
+    "0: Attack with Jackal Pup (2/1) #95"
+   ],
+   "pick": [
+    0
+   ],
+   "reasoning": "Attack with everything.\nOnly the Pup can attack."
+  },
+  {
+   "id": "s1-d3",
+   "turn": 3,
+   "phase": "COMBAT_DECLARE_BLOCKERS",
+   "kind": "BLOCK",
+   "prompt": "Declare blockers (none is fine)",
+   "options": [
+    "0: Block Jackal Pup with nothing"
+   ],
+   "pick": [],
+   "reasoning": "No creatures to block with."
+  },
+  {
+   "id": "s2-d9",
+   "turn": 0,
+   "phase": "",
+   "kind": "CHOOSE",
+   "prompt": "Choose a card name",
+   "options": [
+    "0: Card <0> & co #900",
+    "1: Card <1> & co",
+    "2: Card <2> & co",
+    "3: Card <3> & co",
+    "4: Card <4> & co",
+    "5: Card <5> & co",
+    "6: Card <6> & co",
+    "7: Card <7> & co #907",
+    "8: Card <8> & co",
+    "9: Card <9> & co",
+    "10: Card <10> & co",
+    "11: Card <11> & co",
+    "12: Card <12> & co",
+    "13: Card <13> & co",
+    "14: Card <14> & co #914",
+    "15: Card <15> & co",
+    "16: Card <16> & co",
+    "17: Card <17> & co",
+    "18: Card <18> & co",
+    "19: Card <19> & co",
+    "20: Card <20> & co",
+    "21: Card <21> & co #921",
+    "22: Card <22> & co",
+    "23: Card <23> & co",
+    "24: Card <24> & co",
+    "25: Card <25> & co",
+    "26: Card <26> & co",
+    "27: Card <27> & co",
+    "28: Card <28> & co #928",
+    "35: Card <35> & co #935",
+    "… and 10 more options"
+   ],
+   "pick": [
+    35,
+    2
+   ],
+   "reasoning": "Two Mountains and three one-drops: an easy keep."
+  }
+ ]
+}
+```
+
+## Seat 1's playbook (oath-of-druids)
+
+(this deck has no playbook)
+
+## Seat 2's playbook (sligh)
+
+(this deck has no playbook)

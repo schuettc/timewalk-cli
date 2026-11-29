@@ -79,13 +79,28 @@ timewalk games show <id>             # the game, its notes and its review
 timewalk games fetch <id> <folder>   # a stored game's files, for its review (writers only)
 ```
 
+## Reviews
+
+A finished game's review is a `claude -p` run that reads the game's record, both playbooks and the player's notes, and suggests playbook changes (review.json and review.md, kept with the game). It runs on whatever machine you're at, on the Claude account signed in there (claude from the PATH, or `CLAUDE_BIN`), about $1 to $1.6 a game:
+
+```sh
+timewalk games review                      # every finished game in the store with no review
+timewalk games review <id>...              # just these (a new review replaces the old)
+timewalk games review --folder <dir>       # a game's folder on disk (just match's): writes the review there, uploads nothing
+timewalk games review --model <m> --max-budget-usd <n>
+```
+
+Each game is fetched into `~/.timewalk/review/<id>/`, reviewed and uploaded; a game reviewed but not uploaded is uploaded on the next run without a second review. A failed game is left for the next run and the command exits 1. One run at a time (`~/.timewalk/review/.lock`). Only games with a winner are reviewed. Fetching every tester's game needs your account on the runners list.
+
+The prompts are in `internal/review/prompts/` and embedded in the binary. `api/game-record.schema.json` and `api/review.schema.json` are copies of timewalk-table's, which validates every uploaded review; `just schema-gen` generates `internal/review/*.gen.go` from them and `just schema-gen-check` (in `just verify`) fails when they drift. `internal/review/testdata` holds timewalk-table's TypeScript reviewer's own prompts and review.md for fixed games, which the Go port matches byte for byte.
+
 In Claude Code, `/timewalk note <text>` runs `timewalk note` with no Claude turn and tells Claude the note.
 
 ## Build
 
 ```sh
 just build      # ./timewalk
-just verify     # gofmt, go vet, go test: what CI runs
+just verify     # the generated code's checks, gofmt, go vet, go test: what CI runs
 ```
 
 Go is taken from `go.mod`; an older local Go fetches it (`GOTOOLCHAIN=auto`).
@@ -100,6 +115,7 @@ Each release bakes its channel's values in with `-ldflags -X` on
 - `main.go`: hands the arguments to `internal/cmd`.
 - `internal/cmd`: the command registry (`registry.go`), one file per command.
 - `internal/auth`: Clerk sign-in (PKCE loopback, device code), the token file and its refresh.
+- `internal/review`: the review after a finished game (`timewalk games review`): its prompts, the claude run, review.json and review.md.
 - `internal/api`: calls the timewalk API's MCP tools with the bearer token and the session's `Timewalk-Session` header.
 - `internal/session`: which pi or Claude Code session this is, by the family's rule (`tools-common/harness`).
 - `internal/update`: `timewalk update`, from the channel's manifest on get.timewalk.gg.

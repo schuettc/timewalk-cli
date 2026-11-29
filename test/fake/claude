@@ -1,0 +1,54 @@
+#!/bin/sh
+# A stand-in for `claude -p --json-schema ...` in internal/review's and
+# internal/cmd's tests (CLAUDE_BIN), as timewalk-table's mcp/test/fake/claude is
+# for its reviewer. It reads its prompt from stdin (into FAKE_PROMPT_OUT when
+# set), appends its arguments one per line to FAKE_ARGS_OUT and a line to
+# FAKE_CALLS when set, and prints FAKE_REVIEW (a file holding the review JSON) as
+# the structured output of a json result line costing $0.50.
+# FAKE_REVIEW_HANG=1: it ignores SIGTERM and never answers.
+# FAKE_REVIEW_NONE=1: an error result with no structured output, exit 1.
+# FAKE_REVIEW_FAIL=<text>: as NONE when game.json in its folder holds <text>.
+# FAKE_CLAUDE_PID_DIR: it writes its pid to review.pid there.
+# Like the real claude, it refuses a --json-schema that names a $schema.
+set -eu
+if [ -n "${FAKE_CLAUDE_PID_DIR:-}" ]; then
+  echo $$ >"$FAKE_CLAUDE_PID_DIR/review.pid"
+fi
+if [ -n "${FAKE_CALLS:-}" ]; then
+  echo call >>"$FAKE_CALLS"
+fi
+schema=""
+prev=""
+for a in "$@"; do
+  if [ -n "${FAKE_ARGS_OUT:-}" ]; then
+    printf '%s\n' "$a" >>"$FAKE_ARGS_OUT"
+  fi
+  if [ "$prev" = "--json-schema" ]; then
+    schema="$a"
+  fi
+  prev="$a"
+done
+if [ -n "${FAKE_REVIEW_HANG:-}" ]; then
+  trap '' TERM
+  while :; do sleep 1; done
+fi
+case "$schema" in
+  *'"$schema"'*)
+    echo 'Error: --json-schema is not a valid JSON Schema: it names a $schema' >&2
+    exit 1 ;;
+  '')
+    echo 'Error: no --json-schema' >&2
+    exit 1 ;;
+esac
+if [ -n "${FAKE_PROMPT_OUT:-}" ]; then
+  cat >"$FAKE_PROMPT_OUT"
+else
+  cat >/dev/null
+fi
+if [ -n "${FAKE_REVIEW_NONE:-}" ] || { [ -n "${FAKE_REVIEW_FAIL:-}" ] && grep -q -- "$FAKE_REVIEW_FAIL" game.json; }; then
+  echo 'warming up'
+  echo '{"type":"result","subtype":"error_max_budget_usd","is_error":true,"result":"Reached the budget","total_cost_usd":0.2}'
+  echo 'over budget' >&2
+  exit 1
+fi
+printf '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":%s,"total_cost_usd":0.5,"num_turns":1}\n' "$(tr -d '\n' <"$FAKE_REVIEW")"
