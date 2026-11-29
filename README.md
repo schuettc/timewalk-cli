@@ -86,7 +86,7 @@ timewalk games fetch <id> <folder>   # a stored game's files, for its review (wr
 A finished game's review is a `claude -p` run that reads the game's record, both playbooks and the player's notes, and suggests playbook changes (review.json and review.md, kept with the game). It runs on whatever machine you're at, on the Claude account signed in there (claude from the PATH, or `CLAUDE_BIN`), about $1 to $1.6 a game:
 
 ```sh
-timewalk games review                      # every finished game in the store with no review
+timewalk games review                      # every finished game with no review you may fetch (hosted games for a runner, and your own)
 timewalk games review <id>...              # just these (a new review replaces the old)
 timewalk games review --folder <dir>       # a game's folder on disk (just match's): writes the review there, uploads nothing
 timewalk games review --model <m> --max-budget-usd <n>
