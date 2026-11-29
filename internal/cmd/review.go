@@ -25,8 +25,8 @@ const reviewDetail = reviewUsage + `
 Reviews finished games: a claude -p run (claude from the PATH, or CLAUDE_BIN,
 on the Claude account signed in here; about $1 to $1.6 a game) reads the
 game's record, both playbooks and the player's notes, and its review.json
-and review.md are uploaded with the game. Only a game with a winner is
-reviewed.
+and review.md are uploaded with the game. Only a finished game (a winner or
+a draw) is reviewed.
 
 With no ids it reviews every finished game in the store that has no review;
 with ids, just those (again, when one has a review: the new one replaces it).
