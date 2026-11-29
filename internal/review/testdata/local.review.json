@@ -1,0 +1,47 @@
+{
+  "summary": "Sligh opened with Jackal Pup on turn one and Oath of Druids never found a blocker; the Pup's damage decided the game.",
+  "turningPoints": [
+    {
+      "turn": 1,
+      "what": "Jackal Pup on turn one put Oath on a clock before it could set up.",
+      "decisions": [
+        "s2-d3"
+      ]
+    },
+    {
+      "turn": 3,
+      "what": "Oath took two with no blocker and no answer.",
+      "decisions": [
+        "s2-d5",
+        "s1-d3"
+      ]
+    }
+  ],
+  "suggestions": [
+    {
+      "deck": "oath-of-druids",
+      "section": "Against aggro",
+      "kind": "playbook-silent",
+      "whatHappened": "Oath played Tundra on turn two and held up nothing against Jackal Pup.",
+      "currentWording": null,
+      "proposedWording": "Against a turn-one creature, keep a hand that can answer it by turn two.",
+      "decisions": [
+        "s1-d2",
+        "s1-d3"
+      ],
+      "why": "The playbook gave no plan for a fast one-drop, and the seat drifted."
+    },
+    {
+      "deck": "sligh",
+      "section": "Mulligans",
+      "kind": "against-playbook",
+      "whatHappened": "Sligh kept two Mountains and three one-drops, as the playbook says.",
+      "currentWording": "Keep: two or three lands, at least one of them a Mountain, plus two cards costing one or two.",
+      "proposedWording": "Keep: two or three lands, at least one of them a Mountain, plus two cards costing one or two; three one-drops make two lands enough.",
+      "decisions": [
+        "s2-d1"
+      ],
+      "why": "It names the keep this game turned on, without claiming it wins more."
+    }
+  ]
+}

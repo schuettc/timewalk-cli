@@ -1,0 +1,204 @@
+You are reviewing one game of Magic played in the extended-oath-trix timewalk snapshot: Claude played seat 1 (oath-of-druids) from its deck's playbook, and a person played seat 2 (sligh) on the board. sligh won on turn 3.
+
+Below are the game's record (both decklists, the era's rules, the log, and every decision each seat was asked: its options and its pick), the player's notes, and both playbooks as they stand. Claude's reasoning isn't recorded in a hosted game, so every decision's `reasoning` is null: judge Claude's plays from the board, the log and its playbook. Seat 2's decisions are the person's own; they show what Claude played against, not a playbook to follow. A decision's id is `s<seat>-d<number>`: `s1-d12` is seat 1's decision 12.
+
+Write a review that helps us improve the playbooks:
+
+1. `summary`: how the game went and why it ended as it did, in a few sentences. Then answer every note in the player's notes, one or two sentences each, naming its turn: say whether the record bears it out, and what it points at.
+2. `turningPoints`: the moments the game turned on, each with its turn and the decisions it rests on.
+3. `suggestions`: changes to the playbooks this game points at, above all seat 1's, the playbook Claude played from. Look for Claude's decisions that went against its playbook (`against-playbook`), situations its playbook says nothing about (`playbook-silent`), and plays that looked like mistakes (`mistake`). A note that points at a change, and that the record bears out, becomes a suggestion. For each, name the deck and the playbook section by its heading, say what happened, quote the playbook's current wording exactly (null when it says nothing), give the wording you suggest, cite every decision it rests on by id, and say why; when a note led to it, say so in `why` and quote the note.
+
+Rules:
+
+- You only suggest. A person decides what goes into a playbook.
+- Cite decisions by their ids, only ids that appear in the record.
+- A note is the player's word on what went wrong, not a fact: check it against the record. A note the record doesn't bear out gets no suggestion; say why in the summary.
+- One game is a story, not a measurement: never claim a play wins more, or a plan works, because of this game. Say what happened and why the change might help.
+- Keep to the era's rules and the cards' real text as the record gives them; suggest nothing the decklists can't do.
+- Fewer, well-founded suggestions are better than many thin ones. If the game points at no change, give none.
+
+## The player's notes
+
+Each note was left during or after the game, with the turn and the player's decision pending when they wrote it.
+
+The player left no notes.
+
+## The record
+
+```json
+{
+ "id": "20261125T2215Z-7f3a2c",
+ "snapshot": "extended-oath-trix",
+ "era": {
+  "window": "extended-w2001-11-01",
+  "windowStart": "2001-11-01",
+  "manaBurn": true,
+  "mulligan": "Paris",
+  "notEnforced": []
+ },
+ "seats": [
+  {
+   "seat": 1,
+   "label": "claude",
+   "name": "oath-of-druids",
+   "deck": "oath-of-druids",
+   "decklist": "4 Oath of Druids"
+  },
+  {
+   "seat": 2,
+   "label": "person:user_jx",
+   "name": "sligh",
+   "deck": "sligh",
+   "decklist": "4 Jackal Pup"
+  }
+ ],
+ "finished": true,
+ "winner": "sligh",
+ "turns": 3,
+ "log": [
+  "sligh has kept a hand of 7 cards",
+  "oath-of-druids has kept a hand of 7 cards",
+  "Turn 1 (sligh)",
+  "sligh played Mountain (94)",
+  "sligh cast Jackal Pup",
+  "Turn 2 (oath-of-druids)",
+  "oath-of-druids played Tundra (38)",
+  "Turn 3 (sligh)",
+  "sligh assigned Jackal Pup (95) to attack oath-of-druids.",
+  "oath-of-druids didn't block Jackal Pup (95).",
+  "Life: oath-of-druids 20 > 18",
+  "sligh has won because all opponents have lost",
+  "sligh: 1 oath-of-druids: 0"
+ ],
+ "decisions": [
+  {
+   "id": "s2-d1",
+   "turn": 0,
+   "phase": "",
+   "kind": "CLICK",
+   "prompt": "Do you want to keep your hand?",
+   "options": [
+    "0: Keep",
+    "1: Mulligan"
+   ],
+   "pick": [
+    0
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s1-d1",
+   "turn": 0,
+   "phase": "",
+   "kind": "CLICK",
+   "prompt": "Do you want to keep your hand?",
+   "options": [
+    "0: Keep",
+    "1: Mulligan"
+   ],
+   "pick": [
+    0
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s2-d2",
+   "turn": 1,
+   "phase": "MAIN1",
+   "kind": "PRIORITY",
+   "prompt": "You have priority (your Main phase, precombat)",
+   "options": [
+    "0: Pass priority",
+    "1: Play Mountain: Play land #94"
+   ],
+   "pick": [
+    1
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s2-d3",
+   "turn": 1,
+   "phase": "MAIN1",
+   "kind": "PRIORITY",
+   "prompt": "You have priority (your Main phase, precombat)",
+   "options": [
+    "0: Pass priority",
+    "1: Cast Jackal Pup #95"
+   ],
+   "pick": [
+    1
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s2-d4",
+   "turn": 1,
+   "phase": "MAIN1",
+   "kind": "PRIORITY",
+   "prompt": "You have priority (your Main phase, precombat)",
+   "options": [
+    "0: Pass priority"
+   ],
+   "pick": [
+    0
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s1-d2",
+   "turn": 2,
+   "phase": "MAIN1",
+   "kind": "PRIORITY",
+   "prompt": "You have priority (your Main phase, precombat)",
+   "options": [
+    "0: Pass priority",
+    "1: Play Tundra: Play land #38"
+   ],
+   "pick": [
+    1
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s2-d5",
+   "turn": 3,
+   "phase": "COMBAT_DECLARE_ATTACKERS",
+   "kind": "ATTACK",
+   "prompt": "Declare attackers: choose the creatures that attack (none is fine)",
+   "options": [
+    "0: Attack with Jackal Pup (2/1) #95"
+   ],
+   "pick": [
+    0
+   ],
+   "reasoning": null
+  },
+  {
+   "id": "s1-d3",
+   "turn": 3,
+   "phase": "COMBAT_DECLARE_BLOCKERS",
+   "kind": "BLOCK",
+   "prompt": "Declare blockers (none is fine)",
+   "options": [
+    "0: Block Jackal Pup with nothing"
+   ],
+   "pick": [],
+   "reasoning": null
+  }
+ ]
+}
+```
+
+## Seat 1's playbook (oath-of-druids, Claude's)
+
+# Oath of Druids
+
+## Against aggro
+
+Keep a blocker — "Oath" wants one.
+
+
+## Seat 2's playbook (sligh, the person's deck)
+
+(this deck has no playbook)
