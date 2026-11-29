@@ -71,16 +71,18 @@ func Commands() []Command {
 		},
 		{
 			Name:    "games",
-			Summary: "Upload, search, show, keep and fetch games in the game store",
-			Usage:   "timewalk games upload|search|show|keep|fetch ...",
+			Summary: "Upload, search, show, keep, fetch and review games in the game store",
+			Usage:   "timewalk games upload|search|show|keep|fetch|review ...",
 			Detail: gamesUsage + "\n\n" +
 				"upload sends a game's folder (game.json, and review.json when there is one)\n" +
 				"and records it; running it again replaces the game's rows. search runs one\n" +
 				"SELECT or WITH over the game tables and prints at most 200 rows with the bytes\n" +
 				"scanned. show prints a game, its notes and its review. keep marks review\n" +
 				"suggestions kept (numbered from 1, as show lists them). fetch downloads a\n" +
-				"stored game's files into a folder (writers only). --json prints the API's\n" +
-				"JSON as sent.",
+				"stored game's files into a folder (writers only). review reviews every\n" +
+				"finished game with no review (or the games named, or --folder's) with claude\n" +
+				"and uploads each review (`timewalk games review --help`). --json prints the\n" +
+				"API's JSON as sent.",
 			Group: GroupGames,
 			Run:   runGames,
 		},

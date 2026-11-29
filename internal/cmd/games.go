@@ -24,7 +24,8 @@ const gamesUsage = `usage:
   timewalk games search <sql> [--json]
   timewalk games show <id> [--json]
   timewalk games keep <id> <numbers> --by <login>
-  timewalk games fetch <id> <folder>`
+  timewalk games fetch <id> <folder>
+  timewalk games review [<id>...] [--folder <dir>] [--model <m>] [--max-budget-usd <n>]`
 
 // putClient PUTs files to their presigned links. It never carries the bearer
 // token: the link's signature is the whole authority.
@@ -36,7 +37,26 @@ func runGames(args []string, out io.Writer) error {
 	}
 	sub, rest := args[0], args[1:]
 	var run func(context.Context, api.Client, []string, io.Writer) error
+	ctx := context.Background()
 	switch sub {
+	case "review":
+		a, err := parseReviewArgs(rest)
+		switch {
+		case err != nil:
+			return err
+		case a.help:
+			_, err := fmt.Fprintln(out, reviewDetail)
+			return err
+		case a.folder != "":
+			// A folder on disk needs no sign-in: nothing is fetched or uploaded.
+			return reviewFolder(a, out)
+		}
+		var stop context.CancelFunc
+		ctx, stop = signalContext()
+		defer stop()
+		run = func(ctx context.Context, c api.Client, _ []string, out io.Writer) error {
+			return gamesReview(ctx, c, a, out)
+		}
 	case "upload":
 		run = gamesUpload
 	case "search":
@@ -50,7 +70,6 @@ func runGames(args []string, out io.Writer) error {
 	default:
 		return fmt.Errorf("unknown games command %q\n%s", sub, gamesUsage)
 	}
-	ctx := context.Background()
 	token, err := authConfig().AccessToken(ctx)
 	if err != nil {
 		return err

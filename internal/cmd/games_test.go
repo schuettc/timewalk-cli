@@ -34,6 +34,15 @@ func newFakeS3(t *testing.T) *fakeS3 {
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if r.Method == http.MethodGet && r.URL.Query().Get("X-Amz-Signature") != "" {
+			body, ok := s.objects[r.URL.Path]
+			if !ok {
+				http.Error(w, "<Error><Code>NoSuchKey</Code></Error>", http.StatusNotFound)
+				return
+			}
+			_, _ = w.Write(body)
+			return
+		}
 		if r.Method != http.MethodPut || r.URL.Query().Get("X-Amz-Signature") == "" {
 			http.Error(w, "not a presigned PUT", http.StatusBadRequest)
 			return
@@ -72,9 +81,15 @@ type fakeGamesAPI struct {
 	noteSession string
 	noteAnswer  string
 	noteError   string
-	// files is game_files's answer as text.
-	files string
-	srv   *httptest.Server
+	// files is game_files's answer as text; gameFiles, when set, answers
+	// for the game asked instead.
+	files     string
+	gameFiles func(game string) string
+	// search, when set, is search_games's answer as text; sql is the last
+	// statement it was asked.
+	search string
+	sql    string
+	srv    *httptest.Server
 }
 
 func textResult(v any) *mcp.CallToolResult {
@@ -104,6 +119,12 @@ func newFakeGamesAPI(t *testing.T, s3 *fakeS3) *fakeGamesAPI {
 			SQL string `json:"sql"`
 		}) (*mcp.CallToolResult, any, error) {
 			note("search_games")
+			f.mu.Lock()
+			f.sql = in.SQL
+			f.mu.Unlock()
+			if f.search != "" {
+				return textResult(f.search), nil, nil
+			}
 			return textResult(map[string]any{
 				"columns":      []string{"game_id", "winner"},
 				"rows":         []map[string]any{{"game_id": "20261125T2244Z-55cd14", "winner": "Ada"}, {"game_id": "20261125T2303Z-b6ecbc", "winner": nil}},
@@ -162,6 +183,10 @@ func newFakeGamesAPI(t *testing.T, s3 *fakeS3) *fakeGamesAPI {
 		})
 		mcp.AddTool(server, &mcp.Tool{Name: "game_files"}, func(_ context.Context, _ *mcp.CallToolRequest, in map[string]any) (*mcp.CallToolResult, any, error) {
 			note("game_files")
+			if f.gameFiles != nil {
+				game, _ := in["game"].(string)
+				return textResult(f.gameFiles(game)), nil, nil
+			}
 			return textResult(f.files), nil, nil
 		})
 		mcp.AddTool(server, &mcp.Tool{Name: "record_game"}, func(_ context.Context, _ *mcp.CallToolRequest, in gameArgs) (*mcp.CallToolResult, any, error) {
