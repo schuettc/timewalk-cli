@@ -28,7 +28,10 @@ exit 0
 
 // A fake claude: it logs each call and prints FAKE_MARKETS and FAKE_PLUGINS
 // for the two --json lists; with FAKE_CLAUDE_FAIL=1 every other call fails.
+// Like the real one on macOS (Bun's kqueue refuses a terminal device: EINVAL),
+// it dies when its stdin is a terminal, so the installer must give it none.
 const fakeClaude = `#!/bin/sh
+if [ -t 0 ]; then echo "error: EINVAL: invalid argument, kqueue" >&2; exit 1; fi
 echo "claude $*" >> "$FAKE_LOG"
 case "$*" in
   "plugin marketplace list --json") printf '%s\n' "${FAKE_MARKETS:-[]}" ;;

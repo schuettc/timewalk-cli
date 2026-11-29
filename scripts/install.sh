@@ -154,9 +154,11 @@ fi
 
 # plugin_step runs one `claude plugin` command; on failure it says how to
 # retry and keeps the command for the last line and the exit status.
+# claude gets no input (</dev/null): these commands read none, and on macOS
+# Claude Code dies watching a terminal as stdin (EINVAL, kqueue).
 PLUGIN_FAILED=""
 plugin_step() {
-  if ! claude plugin "$@" </dev/tty; then
+  if ! claude plugin "$@" </dev/null; then
     echo "Adding the timewalk plugin to Claude Code failed: run claude plugin $* to try again."
     PLUGIN_FAILED="claude plugin $*"
   fi
@@ -165,13 +167,13 @@ plugin_step() {
 HAVE_CLAUDE=""
 if command -v claude >/dev/null 2>&1; then
   HAVE_CLAUDE=1
-  if claude plugin marketplace list --json </dev/tty 2>/dev/null | grep -q '"repo": *"schuettc/timewalk-cli"'; then
+  if claude plugin marketplace list --json </dev/null 2>/dev/null | grep -q '"repo": *"schuettc/timewalk-cli"'; then
     plugin_step marketplace update timewalk
   else
     plugin_step marketplace add schuettc/timewalk-cli
   fi
   if [ -z "$PLUGIN_FAILED" ]; then
-    if claude plugin list --json </dev/tty 2>/dev/null | grep -q '"id": *"timewalk@timewalk"'; then
+    if claude plugin list --json </dev/null 2>/dev/null | grep -q '"id": *"timewalk@timewalk"'; then
       plugin_step update timewalk@timewalk
     else
       plugin_step install timewalk@timewalk
