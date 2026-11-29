@@ -109,4 +109,4 @@ if ($PathEntries -notcontains $DestDir) {
 else {
   Write-Host "note: restart your shell if 'timewalk' is not found"
 }
-Write-Host "next: timewalk login"
+Write-Host "next: open a new terminal, then follow https://github.com/schuettc/timewalk-cli/blob/main/docs/testers.md"

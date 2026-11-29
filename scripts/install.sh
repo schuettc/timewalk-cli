@@ -5,6 +5,11 @@
 #   curl -fsSL https://get.timewalk.gg | sh -s -- --channel dev
 #
 # Supports macOS and Linux (amd64, arm64). On Windows, use install.ps1.
+#
+# Run in a terminal, it also signs you in (unless you already are) and, when
+# Claude Code is installed, adds or updates the timewalk plugin with
+# `claude plugin`. Run with its output captured (pi's setup prompt, CI,
+# scripts), it only installs the binary and prints the next steps.
 set -eu
 
 BASE="${TIMEWALK_INSTALL_BASE:-https://get.timewalk.gg}"
@@ -110,5 +115,71 @@ if [ "$CHANNEL" = "dev" ]; then "$DEST/timewalk" update --channel dev --check >/
 
 VERSION=$(printf '%s' "$MANIFEST" | tr -d '\n' | sed -n 's/.*"version"[^"]*"\([^"]*\)".*/\1/p')
 echo "installed timewalk ${VERSION:-unknown} to $DEST/timewalk"
-case ":$PATH:" in *":$DEST:"*) ;; *) echo "note: add $DEST to your PATH" ;; esac
-echo "next: timewalk login"
+
+# Interactive: stdout is a terminal, and stdin is one or /dev/tty opens
+# (under `curl | sh` stdin is this script, so prompts read </dev/tty).
+interactive() { [ -t 1 ] && { [ -t 0 ] || { : </dev/tty; } 2>/dev/null; }; }
+
+# The exact line that puts $DEST on PATH for the user's shell; empty when it
+# is already there.
+path_line() {
+  case ":$PATH:" in *":$DEST:"*) return 0 ;; esac
+  if [ "$DEST" = "$HOME/.local/bin" ]; then dir='$HOME/.local/bin'; else dir="$DEST"; fi
+  case "${SHELL##*/}" in
+    zsh)  echo "echo 'export PATH=\"$dir:\$PATH\"' >> ~/.zshrc" ;;
+    bash) if [ "$OS" = darwin ]; then rc='~/.bash_profile'; else rc='~/.bashrc'; fi
+          echo "echo 'export PATH=\"$dir:\$PATH\"' >> $rc" ;;
+    fish) echo "fish_add_path $dir" ;;
+    *)    echo "echo 'export PATH=\"$dir:\$PATH\"' >> ~/.profile" ;;
+  esac
+}
+PATH_LINE=$(path_line)
+
+if ! interactive; then
+  if [ -n "$PATH_LINE" ]; then echo "To put timewalk on your PATH, run: $PATH_LINE"; fi
+  echo "next: timewalk login"
+  exit 0
+fi
+
+if ! "$DEST/timewalk" status </dev/tty >/dev/null 2>&1; then
+  echo "Signing you in to timewalk: finish in your browser."
+  "$DEST/timewalk" login </dev/tty || echo "Sign-in didn't finish. If sign-in is refused, ask the person who invited you to add your email; then run $DEST/timewalk login."
+fi
+
+# plugin_step runs one `claude plugin` command; on failure it says how to
+# retry and remembers the failure for the exit status.
+PLUGIN_FAILED=""
+plugin_step() {
+  if ! claude plugin "$@" </dev/tty; then
+    echo "Adding the timewalk plugin to Claude Code failed: run claude plugin $* to try again."
+    PLUGIN_FAILED=1
+  fi
+}
+
+HAVE_CLAUDE=""
+if command -v claude >/dev/null 2>&1; then
+  HAVE_CLAUDE=1
+  if claude plugin marketplace list --json </dev/tty 2>/dev/null | grep -q '"repo": *"schuettc/timewalk-cli"'; then
+    plugin_step marketplace update timewalk
+  else
+    plugin_step marketplace add schuettc/timewalk-cli
+  fi
+  if [ -z "$PLUGIN_FAILED" ]; then
+    if claude plugin list --json </dev/tty 2>/dev/null | grep -q '"id": *"timewalk@timewalk"'; then
+      plugin_step update timewalk@timewalk
+    else
+      plugin_step install timewalk@timewalk
+    fi
+  fi
+fi
+
+if [ -n "$PATH_LINE" ]; then
+  echo "Put timewalk on your PATH: $PATH_LINE"
+  echo "then open a new terminal."
+fi
+if [ -n "$HAVE_CLAUDE" ]; then
+  echo "Restart Claude Code, then ask for a game."
+else
+  echo "Then add timewalk to Claude Code (or pi): https://github.com/schuettc/timewalk-cli/blob/main/docs/testers.md"
+fi
+if [ -n "$PLUGIN_FAILED" ]; then exit 1; fi

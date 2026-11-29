@@ -1,0 +1,192 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// A fake timewalk: it logs each call and, for status, says signed in only
+// when FAKE_SIGNED_IN=1. The test PATH holds no timewalk, so every line in
+// the log was run as the installed $HOME/.local/bin/timewalk.
+const fakeTimewalk = `#!/bin/sh
+echo "timewalk $*" >> "$FAKE_LOG"
+if [ "$1" = status ]; then
+  if [ "${FAKE_SIGNED_IN:-}" = 1 ]; then echo "Signed in."; exit 0; fi
+  echo "Not signed in."; exit 1
+fi
+exit 0
+`
+
+// A fake claude: it logs each call and prints FAKE_MARKETS and FAKE_PLUGINS
+// for the two --json lists.
+const fakeClaude = `#!/bin/sh
+echo "claude $*" >> "$FAKE_LOG"
+case "$*" in
+  "plugin marketplace list --json") printf '%s\n' "${FAKE_MARKETS:-[]}" ;;
+  "plugin list --json") printf '%s\n' "${FAKE_PLUGINS:-[]}" ;;
+esac
+exit 0
+`
+
+type installRun struct {
+	home, log string
+	out       string
+	err       error
+}
+
+// runInstall runs scripts/install.sh against a file:// manifest serving the
+// fake timewalk. With tty it runs under a pty (util-linux script).
+func runInstall(t *testing.T, tty, withClaude bool, env ...string) installRun {
+	t.Helper()
+	if tty && (runtime.GOOS != "linux" || !hasScript()) {
+		t.Skip("needs util-linux script on linux")
+	}
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	base := filepath.Join(tmp, "base")
+	fakebin := filepath.Join(tmp, "fakebin")
+	for _, d := range []string{home, base, fakebin} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tw := filepath.Join(base, "tw")
+	if err := os.WriteFile(tw, []byte(fakeTimewalk), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(fakeTimewalk))
+	manifest := fmt.Sprintf(`{"version":"9.9.9","binaries":{"%s_%s":{"url":"file://%s","sha256":"%s"}}}`,
+		runtime.GOOS, runtime.GOARCH, tw, hex.EncodeToString(sum[:]))
+	if err := os.WriteFile(filepath.Join(base, "latest.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if withClaude {
+		if err := os.WriteFile(filepath.Join(fakebin, "claude"), []byte(fakeClaude), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := filepath.Join(tmp, "log")
+
+	var cmd *exec.Cmd
+	if tty {
+		cmd = exec.Command("script", "-qec", "sh scripts/install.sh", "/dev/null")
+	} else {
+		cmd = exec.Command("sh", "scripts/install.sh")
+	}
+	cmd.Env = append([]string{
+		"HOME=" + home,
+		"PATH=" + fakebin + ":/usr/bin:/bin",
+		"SHELL=/bin/bash",
+		"TIMEWALK_INSTALL_BASE=file://" + base,
+		"FAKE_LOG=" + log,
+	}, env...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err := cmd.Run()
+	return installRun{home: home, log: readLog(t, log), out: strings.ReplaceAll(out.String(), "\r\n", "\n"), err: err}
+}
+
+func hasScript() bool {
+	_, err := exec.LookPath("script")
+	return err == nil
+}
+
+func readLog(t *testing.T, path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+const bashPathLine = `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc`
+
+func lastLines(s string, n int) []string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) < n {
+		return lines
+	}
+	return lines[len(lines)-n:]
+}
+
+// pi's setup prompt and CI run the installer with its output captured: no
+// sign-in and no claude, but the exact PATH line.
+func TestInstallWithNoTerminalRunsNoSignInOrClaude(t *testing.T) {
+	r := runInstall(t, false, true)
+	if r.err != nil {
+		t.Fatalf("install: %v\n%s", r.err, r.out)
+	}
+	if strings.Contains(r.log, "timewalk login") || strings.Contains(r.log, "claude") {
+		t.Errorf("log = %q, want no login and no claude", r.log)
+	}
+	for _, want := range []string{
+		"installed timewalk 9.9.9 to " + r.home + "/.local/bin/timewalk\n",
+		"To put timewalk on your PATH, run: " + bashPathLine + "\n",
+		"next: timewalk login\n",
+	} {
+		if !strings.Contains(r.out, want) {
+			t.Errorf("output lacks %q:\n%s", want, r.out)
+		}
+	}
+}
+
+func TestInstallInATerminalSignsInAndAddsThePlugin(t *testing.T) {
+	r := runInstall(t, true, true)
+	if r.err != nil {
+		t.Fatalf("install: %v\n%s", r.err, r.out)
+	}
+	want := "timewalk status\ntimewalk login\n" +
+		"claude plugin marketplace list --json\nclaude plugin marketplace add schuettc/timewalk-cli\n" +
+		"claude plugin list --json\nclaude plugin install timewalk@timewalk\n"
+	if r.log != want {
+		t.Errorf("log =\n%s\nwant\n%s", r.log, want)
+	}
+	got := lastLines(r.out, 3)
+	wantEnd := []string{"Put timewalk on your PATH: " + bashPathLine, "then open a new terminal.", "Restart Claude Code, then ask for a game."}
+	if strings.Join(got, "\n") != strings.Join(wantEnd, "\n") {
+		t.Errorf("output ends\n%s\nwant\n%s\nfull:\n%s", strings.Join(got, "\n"), strings.Join(wantEnd, "\n"), r.out)
+	}
+}
+
+// A tester re-running the installer to update.
+func TestInstallInATerminalAgainUpdatesThePlugin(t *testing.T) {
+	r := runInstall(t, true, true,
+		"FAKE_SIGNED_IN=1",
+		`FAKE_MARKETS=[{"name": "timewalk", "source": "github", "repo": "schuettc/timewalk-cli"}]`,
+		`FAKE_PLUGINS=[{"id": "timewalk@timewalk", "version": "f3f9797fda2c"}]`)
+	if r.err != nil {
+		t.Fatalf("install: %v\n%s", r.err, r.out)
+	}
+	want := "timewalk status\n" +
+		"claude plugin marketplace list --json\nclaude plugin marketplace update timewalk\n" +
+		"claude plugin list --json\nclaude plugin update timewalk@timewalk\n"
+	if r.log != want {
+		t.Errorf("log =\n%s\nwant\n%s", r.log, want)
+	}
+	if !strings.HasSuffix(r.out, "Restart Claude Code, then ask for a game.\n") {
+		t.Errorf("output:\n%s", r.out)
+	}
+}
+
+func TestInstallInATerminalWithoutClaudeCodePointsAtTheGuide(t *testing.T) {
+	r := runInstall(t, true, false)
+	if r.err != nil {
+		t.Fatalf("install: %v\n%s", r.err, r.out)
+	}
+	if strings.Contains(r.log, "claude") {
+		t.Errorf("log = %q, want no claude", r.log)
+	}
+	wantEnd := "Then add timewalk to Claude Code (or pi): https://github.com/schuettc/timewalk-cli/blob/main/docs/testers.md\n"
+	if !strings.HasSuffix(r.out, wantEnd) {
+		t.Errorf("output ends wrong, want %q:\n%s", wantEnd, r.out)
+	}
+}
