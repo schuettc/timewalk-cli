@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Review",
+  "description": "review.json beside a finished Claude-against-Claude game's record: what a third Claude suggests changing in the playbooks after reading the record and both playbooks. It only suggests; one game is a story, not a measurement.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "turningPoints", "suggestions"],
+  "properties": {
+    "summary": { "type": "string", "description": "How the game went and why it ended as it did, in a few sentences." },
+    "turningPoints": {
+      "type": "array",
+      "description": "The moments the game turned on, in order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["turn", "what", "decisions"],
+        "properties": {
+          "turn": { "type": "integer", "description": "The game turn, as the log numbers it." },
+          "what": { "type": "string", "description": "What happened and why it mattered." },
+          "decisions": {
+            "type": "array",
+            "description": "The decisions it rests on, by id: s1-d12 is seat 1's decision 12.",
+            "items": { "type": "string", "pattern": "^s[12]-d[0-9]+$" }
+          }
+        }
+      }
+    },
+    "suggestions": {
+      "type": "array",
+      "description": "Suggested playbook changes, each resting on decisions of this game.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["deck", "section", "kind", "whatHappened", "currentWording", "proposedWording", "decisions", "why"],
+        "properties": {
+          "deck": { "type": "string", "description": "The deck whose playbook it changes, by slug (oath-of-druids)." },
+          "section": { "type": "string", "description": "The playbook section it changes, by its heading (Against aggro); a new section's heading when none fits." },
+          "kind": {
+            "type": "string",
+            "enum": ["against-playbook", "playbook-silent", "mistake"],
+            "description": "against-playbook: a seat went against what its playbook says; playbook-silent: the playbook says nothing about the situation; mistake: a play that looked like a mistake."
+          },
+          "whatHappened": { "type": "string", "description": "What happened in the game, briefly." },
+          "currentWording": {
+            "type": ["string", "null"],
+            "description": "The playbook's wording as it stands, quoted exactly; null when the playbook says nothing about it."
+          },
+          "proposedWording": { "type": "string", "description": "The wording suggested in its place, or to add." },
+          "decisions": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The decisions it rests on, by id: s1-d12 is seat 1's decision 12.",
+            "items": { "type": "string", "pattern": "^s[12]-d[0-9]+$" }
+          },
+          "why": { "type": "string", "description": "Why the change would help, without claiming more than one game shows." }
+        }
+      }
+    }
+  }
+}

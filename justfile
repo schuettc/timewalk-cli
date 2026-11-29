@@ -18,8 +18,16 @@ api-gen:
 api-gen-check:
     ./scripts/api-gen-check.sh
 
-# What CI runs: the generated client's check, gofmt, go vet, go test.
-verify: api-gen-check
+# Generate internal/review's record and review types from api/game-record.schema.json and api/review.schema.json (copied from timewalk-table).
+schema-gen:
+    ./scripts/schema-gen-check.sh --write
+
+# Fail when internal/review/*.gen.go is not what api/*.schema.json generates.
+schema-gen-check:
+    ./scripts/schema-gen-check.sh
+
+# What CI runs: the generated code's checks, gofmt, go vet, go test.
+verify: api-gen-check schema-gen-check
     test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
     go vet ./...
     go test ./...
