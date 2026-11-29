@@ -1,11 +1,11 @@
 # timewalk-cli
 
-The `timewalk` command: sign in to timewalk, upload and search games.
+Play Magic against Claude: the `timewalk` command and the Claude Code plugin. Play is by invitation for now; start at [play.timewalk.gg](https://play.timewalk.gg/) and the [testers' guide](docs/testers.md). The command also signs you in to timewalk and uploads and searches games.
 
 ## Install
 
 ```sh
-curl -fsSL https://get.timewalk.gg | sh          # macOS, Linux
+curl -fsSL https://get.timewalk.gg | sh          # macOS, Linux: also signs you in and adds the Claude Code plugin
 iwr https://get.timewalk.gg/install.ps1 -useb | iex   # Windows
 timewalk update                                  # the newest release
 ```
@@ -17,7 +17,7 @@ Releases, channels and the repo settings they need: [docs/releasing.md](docs/rel
 ```sh
 timewalk login            # browser sign-in, listening on 127.0.0.1:8767
 timewalk login --device   # a code to enter on another device (no browser here)
-timewalk status           # who you are, and whether you can write
+timewalk status           # who you are; that you can play; your game-store access
 timewalk status --check   # renew without a browser; a failure goes to ~/.timewalk/check.json
 timewalk logout
 ```
@@ -31,6 +31,8 @@ lock on `token.json.lock`, so two processes never refresh at once.
 New to timewalk? Start with the testers' guide: [docs/testers.md](docs/testers.md).
 
 This repo is also a Claude Code plugin marketplace with one plugin, `timewalk` (`plugins/timewalk`): an MCP server that runs `timewalk channel` and carries the game's tools, the mod that runs `timewalk watch` and starts a turn when it is Claude's move, and the `playing-timewalk` skill. It needs the CLI above at 0.3.0 or later, signed in with `timewalk login`: that sign-in is the plugin's only one.
+
+On macOS and Linux the installer runs these two for you when Claude Code is installed (as `claude plugin marketplace add schuettc/timewalk-cli` and `claude plugin install timewalk@timewalk`); on Windows, run them yourself in Claude Code:
 
 ```
 /plugin marketplace add schuettc/timewalk-cli
@@ -60,7 +62,7 @@ Then ask pi for a game of timewalk. Every pi session runs the channel, and the g
 
 ## Contribute snapshots and playbooks
 
-Anyone on the timewalk writers list (the list that lets you play) can write a deck's playbook or capture a new snapshot and send it to the maintainer, who reviews it and opens the pull request. You don't need the timewalk repo: the plugin's skills read its snapshots, atlas and archived sources through the timewalk tools.
+Anyone on the timewalk writers list (playing needs only a sign-in; the writers list lets you contribute) can write a deck's playbook or capture a new snapshot and send it to the maintainer, who reviews it and opens the pull request. You don't need the timewalk repo: the plugin's skills read its snapshots, atlas and archived sources through the timewalk tools.
 
 1. Install the plugin as for playing ([Claude Code](#play-claude-from-claude-code) or [pi](#play-claude-from-pi); in pi, fetch `plugins/timewalk/skills/contribute-playbook/SKILL.md` and `contribute-snapshot/SKILL.md` the same way as the playing skill, into `~/.pi/agent/skills/<name>/SKILL.md`).
 2. Ask Claude to draft a playbook for `<deck>` (`contribute-playbook`), or to capture a snapshot of `<format>` from `<dates>` (`contribute-snapshot`). It asks your handle once: claims from your own play are cited as yours, `[[player-<handle>]]`.

@@ -55,3 +55,19 @@ func TestUnknownCommandFails(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestHelpLeadsWithPlaying(t *testing.T) {
+	var out bytes.Buffer
+	if err := Run([]string{"help"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := strings.Cut(out.String(), "\n")
+	if !strings.Contains(first, "play Magic against Claude") {
+		t.Errorf("help's first line = %q", first)
+	}
+	for _, want := range []string{"https://play.timewalk.gg/", "docs/testers.md"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("help lacks %q:\n%s", want, out.String())
+		}
+	}
+}

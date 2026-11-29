@@ -79,25 +79,38 @@ func TestStatusCheckSuccessRemovesCheckJSON(t *testing.T) {
 	}
 }
 
-func TestStatusSaysWhoAndWhetherTheyCanWrite(t *testing.T) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "timewalk", Version: "test"}, nil)
-	mcp.AddTool(server, &mcp.Tool{Name: "whoami"}, func(context.Context, *mcp.CallToolRequest, any) (*mcp.CallToolResult, any, error) {
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: `{"userId":"user_123","writer":true,"reader":false}`}}}, nil, nil
-	})
-	api := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true}))
-	defer api.Close()
+// Every tester can play once signed in; the writers and readers lists are
+// only the game store's, so status names them on a line of their own.
+func TestStatusSaysYouCanPlayAndNamesTheStoreAccess(t *testing.T) {
+	for _, row := range []struct {
+		whoami, store string
+	}{
+		{`{"userId":"user_123","writer":false,"reader":false}`, "Game store: none"},
+		{`{"userId":"user_123","writer":true,"reader":false}`, "Game store: writer"},
+	} {
+		server := mcp.NewServer(&mcp.Implementation{Name: "timewalk", Version: "test"}, nil)
+		mcp.AddTool(server, &mcp.Tool{Name: "whoami"}, func(context.Context, *mcp.CallToolRequest, any) (*mcp.CallToolResult, any, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: row.whoami}}}, nil, nil
+		})
+		api := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true}))
 
-	c := useConfig(t, "http://127.0.0.1:1", api.URL)
-	if err := auth.Save(c.TokenPath(), &auth.Token{AccessToken: "a", ExpiresAt: time.Now().Add(time.Hour).Unix(), Sub: "user_123", Email: "ada@example.com", Issuer: c.Issuer}); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := Run([]string{"status"}, &out); err != nil {
-		t.Fatalf("%v\n%s", err, out.String())
-	}
-	for _, want := range []string{"ada@example.com", "user_123", "writer"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("status printed %q, missing %q", out.String(), want)
+		c := useConfig(t, "http://127.0.0.1:1", api.URL)
+		if err := auth.Save(c.TokenPath(), &auth.Token{AccessToken: "a", ExpiresAt: time.Now().Add(24 * time.Hour).Unix(), Sub: "user_123", Email: "ada@example.com", Issuer: c.Issuer}); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		err := Run([]string{"status"}, &out)
+		api.Close()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+		for _, want := range []string{"ada@example.com", "user_123", "You can play.", row.store} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("status printed %q, missing %q", out.String(), want)
+			}
+		}
+		if strings.Contains(out.String(), "Access:") {
+			t.Errorf("status printed %q, still saying Access:", out.String())
 		}
 	}
 }

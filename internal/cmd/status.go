@@ -53,16 +53,17 @@ func runStatus(args []string, out io.Writer) error {
 	}
 	id, err := api.Client{URL: apiURL(), Token: token}.Whoami(ctx)
 	if err != nil {
-		fmt.Fprintln(out, "Access: unknown (the timewalk API did not answer)")
+		fmt.Fprintln(out, "Game store: unknown (the timewalk API did not answer)")
 		return err
 	}
+	fmt.Fprintln(out, "You can play.")
 	switch {
 	case id.Writer:
-		fmt.Fprintln(out, "Access: writer (you can upload and search games)")
+		fmt.Fprintln(out, "Game store: writer (you can upload and search games)")
 	case id.Reader:
-		fmt.Fprintln(out, "Access: reader (you can search games but not upload)")
+		fmt.Fprintln(out, "Game store: reader (you can search games but not upload)")
 	default:
-		fmt.Fprintln(out, "Access: none (ask to be added to timewalk's writers or readers)")
+		fmt.Fprintln(out, "Game store: none (needed only to upload or search games)")
 	}
 	return nil
 }

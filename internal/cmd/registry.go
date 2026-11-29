@@ -61,7 +61,7 @@ func Commands() []Command {
 		},
 		{
 			Name:    "status",
-			Summary: "Show who you are signed in as, and whether you can write",
+			Summary: "Show who you are signed in as, and that you can play",
 			Usage:   "timewalk status [--check]",
 			Detail: "--check renews the sign-in when less than 18 hours are left, never opens a\n" +
 				"browser, and on failure exits non-zero and writes ~/.timewalk/check.json\n" +
@@ -219,7 +219,8 @@ func runHelp(args []string, out io.Writer) error {
 		return nil
 	}
 	var b strings.Builder
-	b.WriteString("timewalk: sign in to timewalk, upload and search games\n\n")
+	b.WriteString("timewalk: play Magic against Claude, by invitation for now.\n")
+	b.WriteString("New here? https://play.timewalk.gg/ and https://github.com/schuettc/timewalk-cli/blob/main/docs/testers.md\n\n")
 	b.WriteString("usage: timewalk <command> [args]\n")
 	byGroup := map[string][]Command{}
 	width := 0
