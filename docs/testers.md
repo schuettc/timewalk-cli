@@ -18,6 +18,8 @@ curl -fsSL https://get.timewalk.gg | sh
 
 In a terminal it installs `timewalk`, signs you in (your browser opens: use the email you were invited with) and, if Claude Code is installed, adds the timewalk plugin to it. If it prints a line to put timewalk on your PATH, run that line and open a new terminal. Then restart Claude Code.
 
+If you install Claude Code later, run the same command again (it adds the plugin), or add the plugin yourself in Claude Code with the two `/plugin` commands below.
+
 `timewalk status` shows who you're signed in as and says "You can play".
 
 On Windows (PowerShell):

@@ -82,7 +82,8 @@ SHA=$(printf '%s' "$ENTRY" | sed -n 's/.*"sha256"[^"]*"\([^"]*\)".*/\1/p')
 [ -n "$URL" ] && [ -n "$SHA" ] || { echo "no binary for $KEY in manifest" >&2; exit 1; }
 
 TMP=$(mktemp)
-trap 'rm -f "$TMP"' EXIT INT TERM
+trap 'rm -f "$TMP"' EXIT
+trap 'rm -f "$TMP"; exit 130' INT TERM
 
 curl -fsSL "$URL" -o "$TMP" || { echo "download failed — retry: curl -fsSL $BASE | sh" >&2; exit 1; }
 
@@ -118,14 +119,15 @@ echo "installed timewalk ${VERSION:-unknown} to $DEST/timewalk"
 
 # Interactive: stdout is a terminal, and stdin is one or /dev/tty opens
 # (under `curl | sh` stdin is this script, so prompts read </dev/tty).
-interactive() { [ -t 1 ] && { [ -t 0 ] || { : </dev/tty; } 2>/dev/null; }; }
+interactive() { [ -t 1 ] && { [ -t 0 ] || { true </dev/tty; } 2>/dev/null; }; }
 
 # The exact line that puts $DEST on PATH for the user's shell; empty when it
 # is already there.
 path_line() {
   case ":$PATH:" in *":$DEST:"*) return 0 ;; esac
   if [ "$DEST" = "$HOME/.local/bin" ]; then dir='$HOME/.local/bin'; else dir="$DEST"; fi
-  case "${SHELL##*/}" in
+  SH="${SHELL:-}"
+  case "${SH##*/}" in
     zsh)  echo "echo 'export PATH=\"$dir:\$PATH\"' >> ~/.zshrc" ;;
     bash) if [ "$OS" = darwin ]; then rc='~/.bash_profile'; else rc='~/.bashrc'; fi
           echo "echo 'export PATH=\"$dir:\$PATH\"' >> $rc" ;;
@@ -141,18 +143,22 @@ if ! interactive; then
   exit 0
 fi
 
+SIGNIN_FAILED=""
 if ! "$DEST/timewalk" status </dev/tty >/dev/null 2>&1; then
   echo "Signing you in to timewalk: finish in your browser."
-  "$DEST/timewalk" login </dev/tty || echo "Sign-in didn't finish. If sign-in is refused, ask the person who invited you to add your email; then run $DEST/timewalk login."
+  if ! "$DEST/timewalk" login </dev/tty; then
+    echo "Sign-in didn't finish. If sign-in is refused, ask the person who invited you to add your email; then run $DEST/timewalk login."
+    SIGNIN_FAILED=1
+  fi
 fi
 
 # plugin_step runs one `claude plugin` command; on failure it says how to
-# retry and remembers the failure for the exit status.
+# retry and keeps the command for the last line and the exit status.
 PLUGIN_FAILED=""
 plugin_step() {
   if ! claude plugin "$@" </dev/tty; then
     echo "Adding the timewalk plugin to Claude Code failed: run claude plugin $* to try again."
-    PLUGIN_FAILED=1
+    PLUGIN_FAILED="claude plugin $*"
   fi
 }
 
@@ -177,9 +183,14 @@ if [ -n "$PATH_LINE" ]; then
   echo "Put timewalk on your PATH: $PATH_LINE"
   echo "then open a new terminal."
 fi
-if [ -n "$HAVE_CLAUDE" ]; then
-  echo "Restart Claude Code, then ask for a game."
-else
+if [ -z "$HAVE_CLAUDE" ]; then
   echo "Then add timewalk to Claude Code (or pi): https://github.com/schuettc/timewalk-cli/blob/main/docs/testers.md"
+elif [ -z "$SIGNIN_FAILED" ] && [ -z "$PLUGIN_FAILED" ]; then
+  echo "Restart Claude Code, then ask for a game."
 fi
-if [ -n "$PLUGIN_FAILED" ]; then exit 1; fi
+# A step that failed ends the run with how to finish it.
+if [ -n "$SIGNIN_FAILED" ]; then echo "To finish, run: $DEST/timewalk login"; fi
+if [ -n "$PLUGIN_FAILED" ]; then
+  echo "To finish, run: $PLUGIN_FAILED, then restart Claude Code."
+  exit 1
+fi

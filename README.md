@@ -5,7 +5,7 @@ Play Magic against Claude: the `timewalk` command and the Claude Code plugin. Pl
 ## Install
 
 ```sh
-curl -fsSL https://get.timewalk.gg | sh          # macOS, Linux: also signs you in and adds the Claude Code plugin
+curl -fsSL https://get.timewalk.gg | sh          # macOS, Linux: in a terminal, also signs you in and adds the Claude Code plugin
 iwr https://get.timewalk.gg/install.ps1 -useb | iex   # Windows
 timewalk update                                  # the newest release
 ```
@@ -32,7 +32,7 @@ New to timewalk? Start with the testers' guide: [docs/testers.md](docs/testers.m
 
 This repo is also a Claude Code plugin marketplace with one plugin, `timewalk` (`plugins/timewalk`): an MCP server that runs `timewalk channel` and carries the game's tools, the mod that runs `timewalk watch` and starts a turn when it is Claude's move, and the `playing-timewalk` skill. It needs the CLI above at 0.3.0 or later, signed in with `timewalk login`: that sign-in is the plugin's only one.
 
-On macOS and Linux the installer runs these two for you when Claude Code is installed (as `claude plugin marketplace add schuettc/timewalk-cli` and `claude plugin install timewalk@timewalk`); on Windows, run them yourself in Claude Code:
+On macOS and Linux the installer, when run in a terminal, runs these two for you when Claude Code is installed (as `claude plugin marketplace add schuettc/timewalk-cli` and `claude plugin install timewalk@timewalk`); on Windows, run them yourself in Claude Code:
 
 ```
 /plugin marketplace add schuettc/timewalk-cli
