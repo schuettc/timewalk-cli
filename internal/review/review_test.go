@@ -182,6 +182,26 @@ func TestRunWritesTheReviewAndSetsReviewModelKeepingTheRestOfGameJSON(t *testing
 	}
 }
 
+// review.json is what marks a folder reviewed (games review uploads a folder that
+// has one without a second review), so it is written only once review.md and
+// game.json's reviewModel are in place.
+func TestRunWritesNoReviewJSONWhenGameJSONCannotBeUpdated(t *testing.T) {
+	claude := fakeClaude(t)
+	dir, _ := gameDir(t, "hosted")
+	t.Setenv("FAKE_REVIEW", filepath.Join(mustAbs(t, "testdata"), "hosted.review.json"))
+	// game.json.tmp as a folder makes the update of game.json fail
+	if err := os.Mkdir(filepath.Join(dir, "game.json.tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Run(context.Background(), Options{Dir: dir, ClaudeBin: claude, Model: "claude-fable-5-2", Notes: notes(t, "hosted"), Log: func(string) {}})
+	if err == nil {
+		t.Fatal("Run succeeded with game.json not updated")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "review.json")); !os.IsNotExist(err) {
+		t.Errorf("review.json written though game.json was not updated (stat err %v)", err)
+	}
+}
+
 func TestSetReviewModelReplacesTheValueInPlace(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{`{"id":"x","reviewModel":null,"turns":3}`, `{"id":"x","reviewModel":"m","turns":3}`},

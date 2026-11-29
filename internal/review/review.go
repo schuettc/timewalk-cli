@@ -664,9 +664,8 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 		return nil, err
 	}
 	reviewJSON.WriteByte('\n')
-	if err := os.WriteFile(filepath.Join(o.Dir, "review.json"), reviewJSON.Bytes(), 0o644); err != nil {
-		return nil, err
-	}
+	// review.json goes last: a folder holding one counts as reviewed, so it is
+	// written only once review.md and game.json's reviewModel are in place.
 	if err := os.WriteFile(filepath.Join(o.Dir, "review.md"), []byte(Markdown(g, rv, model, o.Notes)), 0o644); err != nil {
 		return nil, err
 	}
@@ -679,6 +678,9 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 		return nil, err
 	}
 	if err := os.Rename(tmp, gamePath); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(o.Dir, "review.json"), reviewJSON.Bytes(), 0o644); err != nil {
 		return nil, err
 	}
 	cost := ""
