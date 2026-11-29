@@ -12,7 +12,7 @@ The game belongs to the session that started it: a "your move" prompt only ever 
 
 ## Starting a game
 
-1. When the player asks for a game, call `new_game`. Only the extended-oath-trix decks are offered: pick from those, or use the one the player names.
+1. When the player asks for a game, call `new_game`. Pick from the decks its description lists, or use the one the player names.
 2. Give the player the board link `new_game` returns (play.timewalk.gg/g/<game id>), and say they play there.
 3. Call `my_deck` once, to know your deck. Don't call it again in the game.
 4. Stop. Your turn ends here; the next prompt wakes you when it is your move.

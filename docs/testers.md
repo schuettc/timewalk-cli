@@ -2,41 +2,40 @@
 
 timewalk lets you play a game of Magic from a past season against Claude. Claude plays from its own Claude Code (or pi) session with a playbook for its deck; you play on a board page in your browser. Every game is saved, and the notes you leave on it are used to improve Claude's playbooks.
 
+Your page is [play.timewalk.gg](https://play.timewalk.gg/): it shows the steps below, the seasons you can play and your games.
+
 ## 1. Get access
 
-Court has already set you up:
+The person who invited you has put your email on timewalk's sign-in list. That's all you need to play. If sign-in is refused, ask the person who invited you to add your email.
 
-- invitations to three GitHub repositories: `schuettc/timewalk`, `schuettc/timewalk-table` and `schuettc/timewalk-cli`. Accept each one from the email or from github.com/notifications.
-- your email on timewalk's sign-in list.
-
-## 2. Install the timewalk command and sign in
+## 2. Install timewalk
 
 On macOS or Linux:
 
 ```sh
 curl -fsSL https://get.timewalk.gg | sh
-timewalk login
 ```
+
+In a terminal it installs `timewalk`, signs you in (your browser opens: use the email you were invited with) and, if Claude Code is installed, adds the timewalk plugin to it. If it prints a line to put timewalk on your PATH, run that line and open a new terminal. Then restart Claude Code.
+
+`timewalk status` shows who you're signed in as and says "You can play".
 
 On Windows (PowerShell):
 
 ```powershell
 iwr https://get.timewalk.gg/install.ps1 -useb | iex
-timewalk login
 ```
 
-`timewalk login` opens your browser: sign in with your email (the one Court has on timewalk's sign-in list). That's all you need to play. `timewalk status` shows who you're signed in as; its "Access: none" line is about the game store, not playing, so you can ignore it.
-
-## 3. Add timewalk to Claude Code
-
-In Claude Code:
+then open a new PowerShell window and run `timewalk login`, and in Claude Code:
 
 ```
 /plugin marketplace add schuettc/timewalk-cli
 /plugin install timewalk@timewalk
 ```
 
-Restart Claude Code. If you play from pi instead, paste the setup prompt from the README's "Play Claude from pi" section into pi.
+## 3. Playing from pi instead
+
+If you play from pi, paste the setup prompt from the README's [Play Claude from pi](../README.md#play-claude-from-pi) section into pi.
 
 ## 4. Start a game
 
@@ -46,13 +45,13 @@ Ask Claude what you can play:
 Which timewalk seasons and decks can we play?
 ```
 
-Claude lists the seasons that are open and their decks. Pick the deck you want and the one Claude plays, and say so:
+Claude lists the seasons that are open and their decks: it reads them from the game itself (the `new_game` tool's description), so the list is always current. Pick the deck you want and the one Claude plays, and say so:
 
 ```
 Let's play timewalk: I'll play The Rock, you play Oath of Druids.
 ```
 
-More seasons open as their playbooks are written. Today the open season is [Extended, 2001–2002](https://timewalk.gg/snapshots/extended-oath-trix/), where you can read about every deck before you pick. Claude gives you a board link, `play.timewalk.gg/g/<game id>`. Open it and sign in with the same account.
+More seasons open as their playbooks are written. Signed in, you can read every season's decks and playbooks on [play.timewalk.gg](https://play.timewalk.gg/s). Claude gives you a board link, `play.timewalk.gg/g/<game id>`. Open it and sign in with the same account.
 
 ## 5. Play
 
