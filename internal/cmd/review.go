@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/schuettc/timewalk-cli/internal/api"
+	"github.com/schuettc/timewalk-cli/internal/auth"
 	"github.com/schuettc/timewalk-cli/internal/review"
 )
 
@@ -28,8 +29,9 @@ game's record, both playbooks and the player's notes, and its review.json
 and review.md are uploaded with the game. Only a finished game (a winner or
 a draw) is reviewed.
 
-With no ids it reviews every finished game in the store that has no review;
-with ids, just those (again, when one has a review: the new one replaces it).
+With no ids it reviews every finished game with no review that this account
+may fetch: every hosted game for a runner, and the games it recorded; with
+ids, just those (again, when one has a review: the new one replaces it).
 Each game is fetched into ~/.timewalk/review/<id>/, reviewed and uploaded,
 and its folder removed; a game reviewed but not uploaded keeps its folder and
 is uploaded on the next run without a second review. A game whose review
@@ -40,9 +42,15 @@ into it, uploading nothing and needing no sign-in. --model names the
 reviewer's model (default ` + review.DefaultModel + `); --max-budget-usd caps one
 review's cost.`
 
-// reviewSearch finds every finished game with no review, hosted or not.
-const reviewSearch = "SELECT game_id FROM games WHERE finished = true AND review_model IS NULL " +
-	"AND game_id NOT IN (SELECT DISTINCT game_id FROM reviews) ORDER BY game_id"
+// reviewSearch finds every finished game with no review that the signed-in
+// account may fetch: game_files gives a runner any hosted game (a person in
+// seat 2) and every account the games it recorded itself.
+func reviewSearch(userID string) string {
+	return "SELECT game_id FROM games WHERE finished = true AND review_model IS NULL " +
+		"AND game_id NOT IN (SELECT DISTINCT game_id FROM reviews) " +
+		"AND (seat2_label LIKE 'person:%' OR recorded_by = '" + strings.ReplaceAll(userID, "'", "''") + "') " +
+		"ORDER BY game_id"
+}
 
 var gameIDPattern = regexp.MustCompile(`^[0-9A-Za-z-]+$`)
 
@@ -173,7 +181,7 @@ func gamesReview(ctx context.Context, c api.Client, a reviewArgs, out io.Writer)
 
 	ids := a.ids
 	if len(ids) == 0 {
-		res, _, err := c.SearchGames(ctx, reviewSearch)
+		res, _, err := c.SearchGames(ctx, reviewSearch(auth.Subject(c.Token)))
 		if err != nil {
 			return fmt.Errorf("the search for games with no review failed: %w", err)
 		}

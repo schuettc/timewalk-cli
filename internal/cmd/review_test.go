@@ -98,8 +98,12 @@ func TestReviewWithNoGamesWaitingSaysSo(t *testing.T) {
 	if !strings.Contains(out.String(), "No finished game is waiting for a review.") {
 		t.Errorf("output:\n%s", out.String())
 	}
-	if !strings.Contains(r.api.sql, "finished = true") || strings.Contains(r.api.sql, "person:") {
-		t.Errorf("searched %q: want every finished game, hosted or not", r.api.sql)
+	// Only the games this account may fetch (game_files): hosted games, which a
+	// runner fetches, and the games it recorded itself.
+	for _, want := range []string{"finished = true", "seat2_label LIKE 'person:%'", "recorded_by = 'user_123'"} {
+		if !strings.Contains(r.api.sql, want) {
+			t.Errorf("searched %q: want %q in it", r.api.sql, want)
+		}
 	}
 	if n := r.reviews(t); n != 0 {
 		t.Errorf("%d reviews run", n)
