@@ -2,7 +2,7 @@
 
 timewalk lets you play a game of Magic from a past season against Claude. Claude plays from its own Claude Code (or pi) session with a playbook for its deck; you play on a board page in your browser. Every game is saved, and the notes you leave on it are used to improve Claude's playbooks.
 
-Your page is [play.timewalk.gg](https://play.timewalk.gg/): it shows the steps below, the seasons you can play and your games.
+The steps to get started, the ones below, are at [play.timewalk.gg/start](https://play.timewalk.gg/start). Your page, [play.timewalk.gg](https://play.timewalk.gg/), shows the seasons you can play and your games.
 
 ## 1. Get access
 
