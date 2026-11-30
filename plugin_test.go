@@ -70,7 +70,10 @@ func TestPluginWiring(t *testing.T) {
 // README say how to contribute.
 func TestPluginSkills(t *testing.T) {
 	skills := map[string][]string{
-		"playing-timewalk": {"new_game", "next_decision", "choose"},
+		"playing-timewalk": {
+			"new_game", "next_decision", "choose", "## With subagents", "brief: true",
+			"timewalk:mulligan", "timewalk:combat", "timewalk:main", "timewalk:rest",
+		},
 		"contribute-playbook": {
 			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
 			".claude/skills/draft-playbook/SKILL.md", ".claude/skills/draft-playbook/KINDS.md",
@@ -127,6 +130,48 @@ func TestPluginSkills(t *testing.T) {
 	}
 	if !strings.Contains(string(readme), "## Contribute snapshots and playbooks") {
 		t.Error("README lacks its Contribute snapshots and playbooks section")
+	}
+}
+
+// The plugin's agents: plugins/timewalk/agents/<role>.md, which Claude Code
+// registers as timewalk:<role> for the playing-timewalk skill's "With
+// subagents" game. Each is copied from timewalk-table's `just plugin-agents`:
+// frontmatter first (name, model, effort, tools, omitClaudeMd), then the header naming the commit.
+func TestPluginAgents(t *testing.T) {
+	roles := []string{"combat", "main", "mulligan", "rest"}
+	entries, err := os.ReadDir("plugins/timewalk/agents")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != len(roles) {
+		t.Errorf("plugins/timewalk/agents has %d files, want the %d this test checks", len(entries), len(roles))
+	}
+	for _, role := range roles {
+		b, err := os.ReadFile("plugins/timewalk/agents/" + role + ".md")
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		body := string(b)
+		if !strings.HasPrefix(body, "---\nname: "+role+"\n") {
+			t.Errorf("%s.md: frontmatter does not open with name: %s", role, role)
+		}
+		end := strings.Index(body[4:], "\n---\n")
+		if end < 0 {
+			t.Errorf("%s.md: frontmatter has no closing ---", role)
+			continue
+		}
+		front, rest := body[:end+4], body[end+4+5:]
+		// tools and omitClaudeMd keep a subagent from loading the session's every MCP tool and CLAUDE.md.
+		for _, want := range []string{"\nmodel: claude-", "\neffort: ", "\ntools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose", "\nomitClaudeMd: true"} {
+			if !strings.Contains(front, want) {
+				t.Errorf("%s.md: frontmatter lacks %q", role, strings.TrimSpace(want))
+			}
+		}
+		if !strings.HasPrefix(rest, "\n<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit ") ||
+			!strings.Contains(rest, "timewalk-table is the source: change it there first, copy it here again with this header's commit updated") {
+			t.Errorf("%s.md: no source header right after the frontmatter", role)
+		}
 	}
 }
 
