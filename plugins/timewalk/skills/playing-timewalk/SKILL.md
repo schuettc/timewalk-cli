@@ -29,18 +29,18 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 
 ## With subagents
 
-Only when the player asks for a game with subagents; otherwise play as above. You keep the plan and pass when nothing is worth doing, and hand each real decision to the plugin's subagent for its kind.
+Only when the player asks for a game with subagents; otherwise play as above. You keep the plan, pass when only a pass is offered, and hand each real decision to the plugin's subagent for its kind.
 
 1. Start the game as above. From `my_deck`, write yourself a one-line plan from your deck's playbook, its section on this matchup.
 2. On each prompt, call `next_decision` with `brief: true`: the decision's kind, its prompt line and the options it names.
-3. Pass yourself, with `choose`, only when nothing but the pass is offered, or on your own turn when your plan holds every option it names.
+3. Pass yourself, with `choose` and the option the brief names as the pass, only when nothing but the pass is offered, or on your own turn when your plan holds every option it names.
 4. Hand every other decision to a subagent with the Agent tool:
    - a mulligan to `timewalk:mulligan`;
    - an ATTACK or BLOCK to `timewalk:combat`;
    - priority in your own main phase with an option other than a pass to `timewalk:main`;
    - everything else to `timewalk:rest`, including every priority on the player's turn with an option other than a pass.
 
-   The prompt is one line: the matchup, your plan and the playbook's section for this decision. The subagents have no playbook of their own, so the line carries it. The subagent reads the decision and chooses it.
+   The prompt is one line: the matchup, your plan and the playbook's section for this decision (its Mulligans section for a mulligan, its section on this matchup otherwise). The subagents have no playbook of their own, so the line carries it. The subagent reads the decision and chooses it.
 5. Go on from step 2 until `next_decision` says it is not your move, then stop as above. Don't repeat what a subagent says; write a line per turn of yours at most.
 
 ## The game's end
