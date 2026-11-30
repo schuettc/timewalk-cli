@@ -136,7 +136,7 @@ func TestPluginSkills(t *testing.T) {
 // The plugin's agents: plugins/timewalk/agents/<role>.md, which Claude Code
 // registers as timewalk:<role> for the playing-timewalk skill's "With
 // subagents" game. Each is copied from timewalk-table's `just plugin-agents`:
-// frontmatter first (name, model, effort), then the header naming the commit.
+// frontmatter first (name, model, effort, tools, omitClaudeMd), then the header naming the commit.
 func TestPluginAgents(t *testing.T) {
 	roles := []string{"combat", "main", "mulligan", "rest"}
 	entries, err := os.ReadDir("plugins/timewalk/agents")
@@ -162,7 +162,8 @@ func TestPluginAgents(t *testing.T) {
 			continue
 		}
 		front, rest := body[:end+4], body[end+4+5:]
-		for _, want := range []string{"\nmodel: claude-", "\neffort: "} {
+		// tools and omitClaudeMd keep a subagent from loading the session's every MCP tool and CLAUDE.md.
+		for _, want := range []string{"\nmodel: claude-", "\neffort: ", "\ntools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose", "\nomitClaudeMd: true"} {
 			if !strings.Contains(front, want) {
 				t.Errorf("%s.md: frontmatter lacks %q", role, strings.TrimSpace(want))
 			}

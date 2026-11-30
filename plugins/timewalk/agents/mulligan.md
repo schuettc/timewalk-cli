@@ -3,9 +3,11 @@ name: mulligan
 description: "In a timewalk game played with subagents, the orchestrator hands it keeping or mulliganing a hand. Decides one mulligan decision of a Magic game: keep the opening hand, or mulligan it."
 model: claude-sonnet-5-5
 effort: medium
+tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose, mcp__plugin_timewalk_timewalk__find_option
+omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 55c25f428b3a8b851486c6f6cf7774a98c72aba7 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit a8321ad74b40783e2e60b21b35ff47b19e50bbaa (main),
 from shared/roles/ and configs/sonnet-medium.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You decide one decision of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
