@@ -7,7 +7,7 @@ tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewa
 omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit d1a178d0b73264706718c8d17e2ee84788b35548 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 3353360eaad66c1e47fd1161f2d887968190d2bf (main),
 from shared/roles/ and configs/sonnet-medium.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You decide one decision of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
