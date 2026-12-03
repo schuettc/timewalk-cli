@@ -107,7 +107,7 @@ func newChannelServer(in io.Reader, out io.Writer, s session.Session, logf func(
 	switch {
 	case !s.Claude:
 		c.wake = make(chan struct{}, 1)
-		c.watcher = func(emit func(watchLine)) *watcher { return liveWatcher(emit, os.Stderr, s.ID) }
+		c.watcher = func(emit func(watchLine)) *watcher { return liveWatcher(emit, os.Stderr, s.ID, c.wake) }
 	case s.ID != "":
 		c.socket = signalPath(authConfig().Dir, s.ID)
 	}
@@ -396,4 +396,11 @@ func runChannel(args []string, out io.Writer) error {
 	// SIGTERM, pi's way to end the server, ends the process as it is: no trap.
 	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
 	return newChannelServer(channelStdin, out, session.FromEnv(), logf).serve(context.Background())
+}
+
+// connected is how many watches are connected.
+func (s *signalSocket) connected() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.conns)
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -89,6 +90,7 @@ func event(turn int, phase string, decision int, over bool, winner string) strin
 
 type watchHarness struct {
 	w     *watcher
+	wake  chan struct{}
 	lines chan watchLine
 	done  chan error
 	stop  context.CancelFunc
@@ -99,9 +101,10 @@ func access(endpoint, token string, expires time.Time) api.GameAccess {
 }
 
 func newHarness(fetch func(context.Context) (api.GameAccess, error), after func(time.Duration) <-chan time.Time, now time.Time) *watchHarness {
-	h := &watchHarness{lines: make(chan watchLine, 16), done: make(chan error, 1)}
+	h := &watchHarness{lines: make(chan watchLine, 16), done: make(chan error, 1), wake: make(chan struct{}, 1)}
 	h.w = &watcher{
 		access: fetch,
+		wake:   h.wake,
 		emit:   func(l watchLine) { h.lines <- l },
 		now:    func() time.Time { return now },
 		after:  after,
@@ -114,6 +117,46 @@ func (h *watchHarness) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	h.stop = cancel
 	go func() { h.done <- h.w.run(ctx) }()
+}
+
+// tell is the channel's signal: a game call of the session's succeeded.
+func (h *watchHarness) tell() { h.wake <- struct{}{} }
+
+// counted is an access that counts its calls and answers answer's.
+type counted struct {
+	mu     sync.Mutex
+	n      int
+	answer func() (api.GameAccess, error)
+}
+
+func (c *counted) access(context.Context) (api.GameAccess, error) {
+	c.mu.Lock()
+	c.n++
+	c.mu.Unlock()
+	return c.answer()
+}
+
+func (c *counted) calls() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n
+}
+
+// waitCalls waits until access has been called n times, then a moment more
+// for any call past n.
+func (c *counted) waitCalls(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for c.calls() < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("access called %d times, want %d", c.calls(), n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if got := c.calls(); got != n {
+		t.Fatalf("access called %d times, want %d", got, n)
+	}
 }
 
 func (h *watchHarness) line(t *testing.T) watchLine {
@@ -155,6 +198,7 @@ func TestWatchPromptsWhenTheSeatsDecisionArrives(t *testing.T) {
 	}, never, now)
 	h.start()
 	defer h.stop()
+	h.tell()
 
 	c := seat.next(t)
 	if c.path != "/seats/1/events" {
@@ -183,6 +227,7 @@ func TestWatchSaysWhenTheGameEnds(t *testing.T) {
 	}, never, now)
 	h.start()
 	defer h.stop()
+	h.tell()
 
 	seat.next(t).send(t, event(9, "CLEANUP", -1, true, "Court"))
 	got := asJSON(t, h.line(t))
@@ -192,38 +237,49 @@ func TestWatchSaysWhenTheGameEnds(t *testing.T) {
 	}
 }
 
-func TestWatchWithNoLiveGamePrintsNothingAndChecksEvery30Seconds(t *testing.T) {
+// Before a game the watch asks nothing, however long it waits: only the
+// channel's signal sends it to the API, once per signal.
+func TestWatchAsksOnlyWhenTold(t *testing.T) {
+	c := &counted{answer: func() (api.GameAccess, error) { return api.GameAccess{}, api.ErrNoLiveGame }}
 	var mu sync.Mutex
 	var waits []time.Duration
-	asked := 0
-	h := newHarness(func(context.Context) (api.GameAccess, error) {
+	h := newHarness(c.access, func(d time.Duration) <-chan time.Time {
 		mu.Lock()
-		asked++
-		mu.Unlock()
-		return api.GameAccess{}, api.ErrNoLiveGame
-	}, nil, time.Now())
-	h.w.after = func(d time.Duration) <-chan time.Time {
-		mu.Lock()
-		defer mu.Unlock()
 		waits = append(waits, d)
-		if len(waits) == 3 {
-			h.stop()
-			return nil
-		}
+		mu.Unlock()
 		ch := make(chan time.Time, 1)
-		ch <- time.Time{}
+		ch <- time.Time{} // any wait is over at once
 		return ch
-	}
+	}, time.Now())
 	h.start()
-	if err := <-h.done; err != nil {
-		t.Fatal(err)
-	}
+	defer h.stop()
+
+	c.waitCalls(t, 0)
+	h.tell()
+	c.waitCalls(t, 1)
+	h.tell()
+	c.waitCalls(t, 2)
 	h.none(t)
 	mu.Lock()
 	defer mu.Unlock()
-	if asked != 3 || fmt.Sprint(waits) != "[30s 30s 30s]" {
-		t.Errorf("asked %d times, waited %v", asked, waits)
+	if len(waits) != 0 {
+		t.Errorf("waited %v with no game: want no timer at all", waits)
 	}
+}
+
+// A signal while the watch follows a game asks nothing: it has its game.
+func TestWatchToldWhileFollowingAsksNothing(t *testing.T) {
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	c := &counted{answer: func() (api.GameAccess, error) { return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil }}
+	h := newHarness(c.access, never, now)
+	h.start()
+	defer h.stop()
+	h.tell()
+	seat.next(t)
+	c.waitCalls(t, 1)
+	h.tell()
+	c.waitCalls(t, 1)
 }
 
 func TestWatchRenewsAccessBeforeItRunsOut(t *testing.T) {
@@ -255,6 +311,7 @@ func TestWatchRenewsAccessBeforeItRunsOut(t *testing.T) {
 	}
 	h.start()
 	defer h.stop()
+	h.tell()
 
 	first := seat.next(t)
 	first.send(t, event(2, "MAIN1", 4, false, ""))
@@ -273,21 +330,36 @@ func TestWatchRenewsAccessBeforeItRunsOut(t *testing.T) {
 	h.none(t)
 }
 
-func TestWatchStopsWhenNotSignedIn(t *testing.T) {
-	h := newHarness(func(context.Context) (api.GameAccess, error) {
-		return api.GameAccess{}, auth.ErrNotSignedIn
-	}, never, time.Now())
+// Signed out, the watch logs it and waits: the next signal comes from a game
+// call that succeeded, signed in.
+func TestWatchWaitsWhenNotSignedIn(t *testing.T) {
+	c := &counted{answer: func() (api.GameAccess, error) { return api.GameAccess{}, auth.ErrNotSignedIn }}
+	h := newHarness(c.access, never, time.Now())
+	logged := make(chan string, 4)
+	h.w.logf = func(f string, a ...any) { logged <- fmt.Sprintf(f, a...) }
 	h.start()
-	if err := <-h.done; err != nil {
-		t.Fatal(err)
+	defer h.stop()
+	h.tell()
+	select {
+	case l := <-logged:
+		if !strings.Contains(l, "timewalk login") {
+			t.Errorf("logged %q", l)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("logged nothing")
 	}
-	if l := h.line(t); !strings.Contains(l.Stop, "timewalk login") || l.Text != "" {
-		t.Errorf("line = %+v", l)
+	h.none(t)
+	h.tell()
+	c.waitCalls(t, 2)
+	select {
+	case err := <-h.done:
+		t.Fatalf("watch ended (%v): signed out, it waits", err)
+	default:
 	}
 }
 
-// liveAPI is the API's /games/live/access, refusing with 403 so the watcher
-// stops after one ask; asked receives each ask's session.
+// liveAPI is the API's /games/live/access, refusing with 403; asked
+// receives each ask's session.
 func liveAPI(t *testing.T) (url string, asked chan string) {
 	t.Helper()
 	asked = make(chan string, 4)
@@ -309,15 +381,26 @@ func TestWatchAsksForItsSessionsGame(t *testing.T) {
 	url, asked := liveAPI(t)
 	useConfig(t, "http://127.0.0.1:1", url)
 	t.Setenv(auth.EnvToken, "tok")
-	var lines []watchLine
-	if err := liveWatcher(func(l watchLine) { lines = append(lines, l) }, io.Discard, "s1").run(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	lines := make(chan watchLine, 4)
+	var log strings.Builder
+	w := liveWatcher(func(l watchLine) { lines <- l }, &log, "s1", woken())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- w.run(ctx) }()
 	if got := <-asked; got != "s1" {
 		t.Errorf("asked for session %q, want s1", got)
 	}
-	if len(lines) != 1 || !strings.Contains(lines[0].Stop, "not on the writers list") {
-		t.Errorf("lines = %+v", lines)
+	select {
+	case l := <-lines:
+		t.Errorf("line %+v: a refusal is logged, and the watch waits", l)
+	case <-time.After(200 * time.Millisecond):
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(log.String(), "not on the writers list") {
+		t.Errorf("logged %q", log.String())
 	}
 }
 
@@ -326,7 +409,7 @@ func TestWatchStopsWithNoSession(t *testing.T) {
 	useConfig(t, "http://127.0.0.1:1", url)
 	t.Setenv(auth.EnvToken, "tok")
 	var lines []watchLine
-	if err := liveWatcher(func(l watchLine) { lines = append(lines, l) }, io.Discard, "").run(context.Background()); err != nil {
+	if err := liveWatcher(func(l watchLine) { lines = append(lines, l) }, io.Discard, "", nil).run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	want := watchLine{Stop: "timewalk watch needs a pi or Claude Code session: run it from one"}
@@ -340,22 +423,22 @@ func TestWatchStopsWithNoSession(t *testing.T) {
 	}
 }
 
-// Another session took the game over while the socket stays open: the watcher
-// asks again before each move line, emits nothing and goes back to waiting
-// for a game of its own.
-func TestWatchStopsDeliveringOnceTheGameMovesToAnotherSession(t *testing.T) {
+// Another session took the game over while the socket stays open: the watch
+// asks again before each move line, says the game moved, and waits to be told.
+func TestWatchSaysWhenTheGameMovesToAnotherSession(t *testing.T) {
 	seat := newFakeSeat(t)
 	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
 	var mu sync.Mutex
 	moved := false
-	h := newHarness(func(context.Context) (api.GameAccess, error) {
+	c := &counted{answer: func() (api.GameAccess, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if moved {
 			return api.GameAccess{}, api.ErrNoLiveGame
 		}
 		return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
-	}, nil, now)
+	}}
+	h := newHarness(c.access, nil, now)
 	waits := make(chan time.Duration, 8)
 	h.w.after = func(d time.Duration) <-chan time.Time {
 		waits <- d
@@ -363,25 +446,29 @@ func TestWatchStopsDeliveringOnceTheGameMovesToAnotherSession(t *testing.T) {
 	}
 	h.start()
 	defer h.stop()
+	h.tell()
 
-	c := seat.next(t)
+	conn := seat.next(t)
 	<-waits // the renewal timer
-	c.send(t, event(2, "MAIN1", 4, false, ""))
+	conn.send(t, event(2, "MAIN1", 4, false, ""))
 	if l := h.line(t); l.Report != testGame+".4" {
 		t.Fatalf("line = %+v", l)
 	}
 	mu.Lock()
 	moved = true
 	mu.Unlock()
-	c.send(t, event(2, "MAIN1", 5, false, ""))
+	conn.send(t, event(2, "MAIN1", 5, false, ""))
+	got := asJSON(t, h.line(t))
+	want := `{"text":"timewalk: game ` + testGame + ` moved to another session: stop playing it.","report":"` + testGame + `.moved"}`
+	if got != want {
+		t.Errorf("line = %s\nwant   %s", got, want)
+	}
+	c.waitCalls(t, 3) // the access, the check before move 4 and the one before move 5
 	h.none(t)
 	select {
 	case d := <-waits:
-		if d != noGameEvery {
-			t.Errorf("then waited %s, want %s (no game of its own)", d, noGameEvery)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("watch kept the socket open after the game moved")
+		t.Errorf("then waited %s: want it waiting to be told", d)
+	default:
 	}
 }
 
@@ -434,6 +521,7 @@ func TestWatchKeepsTheLiveFileForTheBand(t *testing.T) {
 	}
 	h.start()
 	defer h.stop()
+	h.tell()
 
 	c := seat.next(t)
 	c.send(t, lifeEvent(1, 20, 20, -1, false, ""))
@@ -482,6 +570,7 @@ func TestWatchStartsTheLiveFileAfreshForANewGame(t *testing.T) {
 	h.w.info = func(context.Context, api.GameAccess) (gameInfo, error) { return gameInfo{}, fmt.Errorf("down") }
 	h.start()
 	defer h.stop()
+	h.tell()
 	seat.next(t).send(t, lifeEvent(1, 20, 20, -1, false, ""))
 	s := waitLive(t, path, func(s liveState) bool { return s.GameID == testGame })
 	if s.Notes != 0 || s.Over {
@@ -515,5 +604,45 @@ func TestGameInfoReadsTheRulesAndBothDecks(t *testing.T) {
 	}
 	if strings.Join(auth, ",") != "mvm1,mvm1,mvm1" {
 		t.Errorf("X-aws-proxy-auth = %v", auth)
+	}
+}
+
+// timewalk watch hears its channel over the session's socket, and finds it
+// again when the channel restarts.
+func TestWatchHearsItsChannelsSocketAndReconnects(t *testing.T) {
+	dir, err := os.MkdirTemp("", "tw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	path := signalPath(dir, "cc-1")
+	wake := make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		hearSignals(ctx, path, wake, func(time.Duration) <-chan time.Time { return time.After(10 * time.Millisecond) })
+	}()
+	defer func() { cancel(); <-done }()
+
+	for round := 1; round <= 2; round++ {
+		ch, err := listenSignals(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for ch.connected() == 0 {
+			if time.Now().After(deadline) {
+				t.Fatalf("round %d: watch never connected", round)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		ch.send()
+		select {
+		case <-wake:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("round %d: watch heard no signal", round)
+		}
+		ch.Close() // the channel exits
 	}
 }

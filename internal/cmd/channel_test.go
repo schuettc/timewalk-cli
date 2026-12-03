@@ -117,6 +117,7 @@ func TestChannelPushesWatchsPrompts(t *testing.T) {
 			return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
 		}, never, now).w
 		w.emit = emit
+		w.wake = woken()
 		return w
 	})
 	h.send(t, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}`)
@@ -235,8 +236,10 @@ func TestChannelListsTheAPIsToolsAndPassesACallThroughWithTheSession(t *testing.
 	g := newGameAPI(t)
 	h := startSession(t, session.Session{ID: "pi-1"})
 	h.initialize(t)
-	if got := <-g.asked; got != "pi-1" {
-		t.Errorf("watcher asked for session %q, want pi-1", got)
+	select {
+	case s := <-g.asked:
+		t.Errorf("the watcher asked for session %q's game before any call", s)
+	case <-time.After(200 * time.Millisecond):
 	}
 
 	h.send(t, `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`)
@@ -262,6 +265,14 @@ func TestChannelListsTheAPIsToolsAndPassesACallThroughWithTheSession(t *testing.
 	want := `{"args":{"game":"` + testGame + `"},"session":"pi-1"}`
 	if c := content[0].(map[string]any); c["type"] != "text" || c["text"] != want {
 		t.Errorf("content = %v, want text %s", c, want)
+	}
+	select {
+	case got := <-g.asked:
+		if got != "pi-1" {
+			t.Errorf("watcher asked for session %q, want pi-1", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the successful call did not send the watcher to ask for its game")
 	}
 }
 
@@ -434,7 +445,7 @@ func TestChannelServesToolsAfterItsWatcherStops(t *testing.T) {
 					emit(watchLine{Stop: "timewalk is not signed in"})
 					close(stopped)
 					return api.GameAccess{}, api.ErrNoLiveGame
-				}, emit: emit, now: time.Now, after: never, logf: func(string, ...any) {}}
+				}, wake: woken(), emit: emit, now: time.Now, after: never, logf: func(string, ...any) {}}
 			}}
 	})
 	h.initialize(t)

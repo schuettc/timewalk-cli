@@ -1,11 +1,13 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -27,20 +29,21 @@ import (
 // same lines to pi. Both follow the signed-in player's live game on Claude's
 // seat's events WebSocket on the game's MicroVM, for the game the harness
 // session they run in owns (internal/session); run by hand, they stop.
+// Neither asks the API while there is no game: each waits for `timewalk
+// channel` to tell it that one of its session's calls succeeded (in pi in
+// the process, for `timewalk watch` over ~/.timewalk/run/<session>.sock).
 
 const (
-	// noGameEvery is how often watch asks again while there is no live game,
-	// or after a game has ended.
-	noGameEvery = 30 * time.Second
 	// renewBefore is how long before the endpoint token's expiresAt watch
 	// asks for a new one and reconnects with it.
 	renewBefore = 5 * time.Minute
 	// renewAtLeast keeps a token that is already close to running out from
 	// being renewed in a tight loop.
 	renewAtLeast = time.Minute
-	// lostFirst and lostMost bound the wait before reconnecting a lost socket.
+	// lostFirst and lostMost bound the wait before reconnecting a lost socket,
+	// asking again after an error, or finding the channel's signal socket.
 	lostFirst = time.Second
-	lostMost  = noGameEvery
+	lostMost  = 30 * time.Second
 )
 
 // watchLine is one line of watch's output.
@@ -88,6 +91,7 @@ type eventConn interface {
 
 type watcher struct {
 	access func(context.Context) (api.GameAccess, error)
+	wake   <-chan struct{}
 	// dial opens the seat's events socket; nil dials the MicroVM endpoint.
 	dial  func(context.Context, api.GameAccess) (eventConn, error)
 	emit  func(watchLine)
@@ -115,7 +119,10 @@ var (
 	errMoved = errors.New("game moved to another session")
 )
 
-// run follows the live game until ctx is done or watch must stop.
+// run waits to be told that one of its session's game calls succeeded, then
+// asks for the session's game and follows it until it ends or moves, and
+// waits again, until ctx is done or watch must stop. It asks the API nothing
+// while it waits.
 func (w *watcher) run(ctx context.Context) error {
 	if w.told == nil {
 		w.told = map[string]int{}
@@ -123,11 +130,27 @@ func (w *watcher) run(ctx context.Context) error {
 	if w.ended == nil {
 		w.ended = map[string]bool{}
 	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-w.wake:
+		}
+		if w.watch(ctx) {
+			return nil
+		}
+	}
+}
+
+// watch asks for the session's live game and follows it, through renewals
+// and lost sockets, until the game ends or moves or there is none; stop is
+// true when ctx is done or watch must stop.
+func (w *watcher) watch(ctx context.Context) (stop bool) {
 	lost := lostFirst
 	for {
 		a, err := w.access(ctx)
 		if ctx.Err() != nil {
-			return nil
+			return true
 		}
 		var starting *api.GameStarting
 		var wait time.Duration
@@ -135,35 +158,47 @@ func (w *watcher) run(ctx context.Context) error {
 		case err == nil:
 		case errors.Is(err, errNoSession):
 			w.emit(watchLine{Stop: "timewalk watch needs a pi or Claude Code session: run it from one"})
-			return nil
+			return true
 		case errors.Is(err, auth.ErrNotSignedIn):
-			w.emit(watchLine{Stop: "timewalk is not signed in: run `timewalk login`, then start a new session"})
-			return nil
+			// A game call succeeds only signed in: the next signal finds the player signed in.
+			w.logf("timewalk watch: %v", err)
+			return false
 		case refused && (r.Status == http.StatusUnauthorized || r.Status == http.StatusForbidden):
-			w.emit(watchLine{Stop: r.Error()})
-			return nil
+			w.logf("timewalk watch: %v", r)
+			return false
 		case errors.Is(err, api.ErrNoLiveGame):
-			wait = noGameEvery
+			return false
 		case errors.As(err, &starting):
 			wait = starting.RetryAfter
 		default:
+			// A token that won't refresh, or the API out of reach: asked
+			// again a few times, then left to the next signal.
 			w.logf("timewalk watch: %v", err)
-			wait = noGameEvery
+			if lost >= lostMost {
+				return false
+			}
+			wait = lost
+			lost = min(2*lost, lostMost)
 		}
 		if err == nil && a.State == "ended" {
-			wait = noGameEvery
+			return false
 		}
 		if wait == 0 {
 			err = w.follow(ctx, a)
 			switch {
 			case ctx.Err() != nil:
-				return nil
+				return true
 			case errors.Is(err, errRenew):
 				lost = lostFirst
 				continue
-			case errors.Is(err, errEnded), errors.Is(err, errMoved):
-				lost = lostFirst
-				wait = noGameEvery
+			case errors.Is(err, errEnded):
+				return false
+			case errors.Is(err, errMoved):
+				w.emit(watchLine{
+					Text:   fmt.Sprintf("timewalk: game %s moved to another session: stop playing it.", a.GameId),
+					Report: a.GameId + ".moved",
+				})
+				return false
 			default:
 				w.logf("timewalk watch: game %s: %v", a.GameId, err)
 				wait = lost
@@ -172,7 +207,7 @@ func (w *watcher) run(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return true
 		case <-w.after(wait):
 		}
 	}
@@ -427,9 +462,14 @@ func accessURL() string {
 }
 
 // liveWatcher is a watcher of the signed-in player's live game that the
-// harness session named session owns; with no session it stops.
-func liveWatcher(emit func(watchLine), log io.Writer, session string) *watcher {
+// harness session named session owns, woken by wake; with no session it
+// stops at once.
+func liveWatcher(emit func(watchLine), log io.Writer, session string, wake <-chan struct{}) *watcher {
+	if session == "" {
+		wake = woken()
+	}
 	return &watcher{
+		wake: wake,
 		access: func(ctx context.Context) (api.GameAccess, error) {
 			if session == "" {
 				return api.GameAccess{}, errNoSession
@@ -471,9 +511,50 @@ func runWatch(args []string, out io.Writer) error {
 	ctx, cancel := signalContext()
 	defer cancel()
 	id := session.FromEnv().ID
-	w := liveWatcher(jsonLines(out), os.Stderr, id)
+	wake := make(chan struct{}, 1)
+	w := liveWatcher(jsonLines(out), os.Stderr, id, wake)
 	if id != "" {
 		w.livePath = livePath(authConfig().Dir, id)
+		go hearSignals(ctx, signalPath(authConfig().Dir, id), wake, time.After)
 	}
 	return w.run(ctx)
+}
+
+// woken is a watcher's signals with one already sent.
+func woken() chan struct{} {
+	c := make(chan struct{}, 1)
+	c <- struct{}{}
+	return c
+}
+
+// hearSignals connects to the channel's signal socket at path and passes
+// each game line to wake, connecting again after it waits on after while the
+// channel isn't up or once it goes, until ctx is done.
+func hearSignals(ctx context.Context, path string, wake chan<- struct{}, after func(time.Duration) <-chan time.Time) {
+	var d net.Dialer
+	lost := lostFirst
+	for {
+		if c, err := d.DialContext(ctx, "unix", path); err == nil {
+			lost = lostFirst
+			stop := context.AfterFunc(ctx, func() { c.Close() })
+			sc := bufio.NewScanner(c)
+			for sc.Scan() {
+				if sc.Text() != "game" {
+					continue
+				}
+				select {
+				case wake <- struct{}{}:
+				default: // one waiting signal is as good as two
+				}
+			}
+			stop()
+			c.Close()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-after(lost):
+		}
+		lost = min(2*lost, lostMost)
+	}
 }
