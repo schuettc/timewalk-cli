@@ -27,7 +27,7 @@ Where draft-playbook names a path (`snapshots/<slug>/decks/<deck>/deck.md`, `arc
 ## A new playbook or a revision
 
 - **A new playbook** follows draft-playbook from its inputs to its handback.
-- **A revision** starts from the deck's current file: read `snapshots/<snapshot>/decks/<deck>/playbook.md` with `read_content`. Change only what the contributor asks for or what the sources support. Keep every tag on a line you don't change as it stands, and keep draft-playbook's sections in their order. Then run the self-audit on the whole file, not only the lines you changed. The file you send is the whole playbook, and it replaces the one on main.
+- **A revision** starts from the deck's current file: read `snapshots/<snapshot>/decks/<deck>/playbook.md` with `read_content`. Change only what the contributor asks for or what the sources support. Keep every tag on a line you don't change as it stands. A line that carries someone else's `[[player-…]]` tag stays as it is: add a new line beside it instead, since the maintainer's take stops on a changed line whose player tag names anyone but the submitter. Keep draft-playbook's sections in their order. Then run the self-audit on the whole file, not only the lines you changed. The file you send is the whole playbook, and it replaces the one on main.
 
 ## Kinds travel in deck.md
 

@@ -56,7 +56,7 @@ A contributor who finds a wrong card in a deck that's already live fixes that on
 
 1. Ask the contributor for the snapshot, the deck, and what's wrong.
 2. Read the deck's `snapshots/<snapshot>/decks/<deck>/deck.md` with `read_content`, and its `source:` with `read_source`. If the contributor has a newer or better source, save it as a `source-N` as the section above says.
-3. Change only the lines the source supports, and keep everything else in the file byte for byte. The prose in deck.md and prose.md is not edited by this path.
+3. Change only the lines the source supports, and keep everything else in the file byte for byte, with two exceptions. When the list now comes from a source you saved, set the frontmatter's `source:` to its `source-N` and `source_url:` to its page, since deck_verify checks the list against the source named there. When the source misspells a card or the list is off-size, add the `flags:` entry harvest-decks requires (`verbatim-exception: …` or `nonstandard-size`). The prose in deck.md and prose.md is not edited by this path.
 4. Counts stay 60 main and 15 sideboard unless the deck is flagged `nonstandard-size`. Check each changed card name against Scryfall and its legality in the deck's window, as for a new snapshot.
 5. Show the contributor the old and new lines beside the source's.
 6. Submit only that deck.md (and any saved source with `sources/sources.jsonl`), as below, with a note naming the deck, the lines changed, and the source.
