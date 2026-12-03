@@ -27,6 +27,12 @@ On each prompt `timewalk: your move in game <id> ...`:
 
 Never wait in a loop for the player, never poll, never sleep: when it is the player's move, stop. The next prompt arrives by itself.
 
+## At the table
+
+- Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw), in a move line or in chat. Say what happened on the board.
+- Give the player their beginning-of-combat window: when you mean to attack and your last main-phase decision before combat comes, say in one line that you are going to combat and ask whether they act first, then stop; pass into combat once they answer. With subagents, ask before you hand that decision on.
+- While it is the player's move, write nothing: no "your move" line and no reminder.
+
 ## With subagents
 
 Only when the player asks for a game with subagents; otherwise play as above. You keep the plan, pass when only a pass is offered, and hand each real decision to the plugin's subagent for its kind.
@@ -47,9 +53,13 @@ Only when the player asks for a game with subagents; otherwise play as above. Yo
 
 On `timewalk: game <id> ended.` tell the player the result (who won, as the prompt says) in one or two lines, suggest a note for anything you got wrong, and stop.
 
+## Conceding
+
+Play every decision to win, and never throw a block or an attack to lose sooner. When you see no way to win, say so to the player in one line, then call `concede` for the game: it ends with the player as the winner. With subagents, this is your call, not a subagent's.
+
 ## Stopping a game
 
-When the player asks to stop, end or abandon the game, call `end_game` for it at once and say it's ended. That isn't you conceding: the game is saved unfinished, with no winner. If the player wants the game recorded as their loss, tell them to press Concede on the board instead. Never refuse to end a game the player wants to stop.
+When the player asks to stop, end or abandon the game, call `end_game` for it at once and say it's ended. That isn't conceding (see Conceding): the game is saved unfinished, with no winner. If the player wants the game recorded as their loss, tell them to press Concede on the board instead. Never refuse to end a game the player wants to stop.
 
 ## Notes
 

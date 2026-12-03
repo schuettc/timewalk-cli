@@ -7,7 +7,7 @@ tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewa
 omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit d1a178d0b73264706718c8d17e2ee84788b35548 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 3353360eaad66c1e47fd1161f2d887968190d2bf (main),
 from shared/roles/ and configs/sonnet-medium.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You decide one decision of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
@@ -32,6 +32,13 @@ You decide one main-phase decision: play a land, cast a spell, activate an abili
 - Play your land first when it gives you the mana you need; sequence so the mana you leave open matters on their turn.
 - Pass only when holding everything is what the plan says (counter mana up, a spell better cast at the end of their
   turn).
+- With Oath of Druids in play, count creatures on both sides before casting one: a creature that puts you ahead
+  gives the opponent the next trigger.
+- Hold an answer like Wasteland for the target that matters: an opponent may offer a weak one on purpose.
+- Kill a mana creature before it can be used (Mogg Fanatic on Birds of Paradise on your own turn). Weigh tempo as
+  well as cards: removal on a blocker can matter more than on a bigger threat when your attacker is on a timer.
+- Floating mana before you cast is a fair bluff; spend it before the step ends: in an era with mana burn, mana left
+  over costs you life.
 - Answer only this decision: what follows it (targets, paying the cost) is asked separately.
 
 ## Your deck's playbook
