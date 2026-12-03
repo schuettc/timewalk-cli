@@ -20,10 +20,21 @@ let live = null
 let text = null
 let timer = null
 
+// sessionId is the first session id this window's mod saw. After /clear,
+// Claude Code answers a new id, but session.start doesn't run again, so the
+// channel and `timewalk watch` keep the first one: the band's live file and
+// `timewalk note` must name that one too, so they never ask again.
+let sessionId = null
+
+async function sessionID($) {
+  if (!sessionId) sessionId = await $.session.id()
+  return sessionId
+}
+
 // readLive reads the session's live file and redraws the band when it changed.
 async function readLive($) {
   try {
-    const id = await $.session.id()
+    const id = await sessionID($)
     const home = await $.env.get('HOME')
     const path = home + '/.timewalk/live/' + id + '.json'
     let now = null
@@ -47,7 +58,7 @@ async function readLive($) {
 // runNote runs `timewalk note <text>` in this session.
 async function runNote($, note) {
   try {
-    const id = await $.session.id()
+    const id = await sessionID($)
     const child = $.process.spawn({ argv: [BIN, 'note', note], env: { CLAUDE_CODE_SESSION_ID: id } })
     let stdout = ''
     let stderr = ''
@@ -71,7 +82,7 @@ export function register(on) {
     const started = await next(e)
     if (timer) timer.cancel()
     timer = $.clock.every(EVERY, () => readLive($))
-    void readLive($)
+    void readLive($) // its first read keeps the session's id
     try {
       await $.command.register({
         name: 'timewalk',

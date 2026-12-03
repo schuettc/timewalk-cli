@@ -8,7 +8,7 @@ description: >-
 
 You play one seat of a Magic game; the player plays the other on the board page. The game's tools come from the timewalk channel (`timewalk channel`), which tells the game which session is calling. Claude Code gets the game's prompts from the timewalk plugin's mod (`timewalk watch`); pi gets the same text as a timewalk channel event. Treat both alike.
 
-The game belongs to the session that started it: a "your move" prompt only ever reaches the session playing it. A game call from another session takes the game over, so call the game's tools only for a game you started or the player asks you to take over.
+The game belongs to the session that started it: a "your move" prompt only ever reaches the session playing it. Another session's game calls are refused ("No live game in this session"): call the game's tools only for the game this session plays (one it started or took over), and take a game over with `take_game` only when the player asks you to. On `timewalk: game <id> moved to another session`, stop playing that game.
 
 ## Starting a game
 
@@ -59,7 +59,7 @@ Play every decision to win, and never throw a block or an attack to lose sooner.
 
 ## Stopping a game
 
-When the player asks to stop, end or abandon the game, call `end_game` for it at once and say it's ended. That isn't conceding (see Conceding): the game is saved unfinished, with no winner. If the player wants the game recorded as their loss, tell them to press Concede on the board instead. Never refuse to end a game the player wants to stop.
+When the player asks to stop, end or abandon the game, call `end_game` for it at once and say it's ended. That isn't conceding (see Conceding): the game is saved unfinished, with no winner. If the player wants the game recorded as their loss, tell them to press Concede on the board instead. Never refuse to end a game the player wants to stop. `end_game` works only in the session playing the game: from another session, ask the player whether to take the game over, and on their yes call `take_game`, then `end_game`.
 
 ## Notes
 

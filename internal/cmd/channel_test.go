@@ -4,9 +4,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -113,6 +117,7 @@ func TestChannelPushesWatchsPrompts(t *testing.T) {
 			return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
 		}, never, now).w
 		w.emit = emit
+		w.wake = woken()
 		return w
 	})
 	h.send(t, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}`)
@@ -231,8 +236,10 @@ func TestChannelListsTheAPIsToolsAndPassesACallThroughWithTheSession(t *testing.
 	g := newGameAPI(t)
 	h := startSession(t, session.Session{ID: "pi-1"})
 	h.initialize(t)
-	if got := <-g.asked; got != "pi-1" {
-		t.Errorf("watcher asked for session %q, want pi-1", got)
+	select {
+	case s := <-g.asked:
+		t.Errorf("the watcher asked for session %q's game before any call", s)
+	case <-time.After(200 * time.Millisecond):
 	}
 
 	h.send(t, `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`)
@@ -258,6 +265,14 @@ func TestChannelListsTheAPIsToolsAndPassesACallThroughWithTheSession(t *testing.
 	want := `{"args":{"game":"` + testGame + `"},"session":"pi-1"}`
 	if c := content[0].(map[string]any); c["type"] != "text" || c["text"] != want {
 		t.Errorf("content = %v, want text %s", c, want)
+	}
+	select {
+	case got := <-g.asked:
+		if got != "pi-1" {
+			t.Errorf("watcher asked for session %q, want pi-1", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the successful call did not send the watcher to ask for its game")
 	}
 }
 
@@ -301,5 +316,216 @@ func TestChannelUnderClaudeCodeServesToolsAndStartsNoWatcher(t *testing.T) {
 	case s := <-g.asked:
 		t.Errorf("a watcher asked for session %q's game: under Claude Code the plugin's mod runs timewalk watch", s)
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// callResult sends one tools/call and answers its result, skipping the
+// notifications the channel writes meanwhile.
+func (h *channelHarness) call(t *testing.T, id int, params string) map[string]any {
+	t.Helper()
+	h.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":%s}`, id, params))
+	for {
+		m := h.next(t)
+		if m["id"] == float64(id) {
+			res, _ := m["result"].(map[string]any)
+			return res
+		}
+	}
+}
+
+func TestChannelSignalsItsWatcherAfterASuccessfulCallOnly(t *testing.T) {
+	newGameAPI(t)
+	var c *channelServer
+	h := startServer(t, func(in io.Reader, out io.Writer) *channelServer {
+		c = newChannelServer(in, out, session.Session{ID: "pi-1"}, func(string, ...any) {})
+		c.watcher = nil // the test reads the watcher's signals itself
+		return c
+	})
+	h.initialize(t)
+	if c.wake == nil {
+		t.Fatal("a pi channel has no signals for its watcher")
+	}
+
+	if res := h.call(t, 2, `{"name":"keep_suggestions","arguments":{}}`); res["isError"] != true {
+		t.Fatalf("keep_suggestions = %v, want the API's refusal", res)
+	}
+	select {
+	case <-c.wake:
+		t.Fatal("a refused call signalled the watcher")
+	default:
+	}
+
+	if res := h.call(t, 3, `{"name":"next_decision","arguments":{}}`); res["isError"] == true {
+		t.Fatalf("next_decision = %v", res)
+	}
+	select {
+	case <-c.wake:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a successful call did not signal the watcher")
+	}
+}
+
+// shortConfigDir points ~/.timewalk at a short temporary directory, so its
+// sockets fit macOS's 104-byte limit.
+func shortConfigDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "tw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	c := authConfig()
+	c.Dir = dir
+	orig := authConfig
+	authConfig = func() auth.Config { return c }
+	t.Cleanup(func() { authConfig = orig })
+	return dir
+}
+
+func TestChannelUnderClaudeCodeSignalsOverItsSocket(t *testing.T) {
+	newGameAPI(t)
+	dir := shortConfigDir(t)
+	path := filepath.Join(dir, "run", "cc-1.sock")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil { // a dead channel's socket file
+		t.Fatal(err)
+	}
+	h := startSession(t, session.Session{ID: "cc-1", Claude: true})
+	h.initialize(t)
+
+	var conn net.Conn
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var err error
+		if conn, err = net.Dial("unix", path); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the channel never listened on %s: %v", path, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	defer conn.Close()
+	if fi, err := os.Stat(filepath.Dir(path)); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("run dir = %v (%v), want 0700", fi.Mode().Perm(), err)
+	}
+	// the channel accepts beside its loop: a call answered after the accept
+	time.Sleep(200 * time.Millisecond)
+
+	if res := h.call(t, 2, `{"name":"keep_suggestions","arguments":{}}`); res["isError"] != true {
+		t.Fatalf("keep_suggestions = %v", res)
+	}
+	if res := h.call(t, 3, `{"name":"next_decision","arguments":{}}`); res["isError"] == true {
+		t.Fatalf("next_decision = %v", res)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil || line != "game\n" {
+		t.Fatalf("watch read %q (%v), want one game line for the successful call only", line, err)
+	}
+
+	h.in.Close()
+	<-h.done
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("socket file after exit: %v, want it removed", err)
+	}
+}
+
+// A stop line (timewalk logout, a 401) ends the watching only: the tools
+// keep working.
+func TestChannelServesToolsAfterItsWatcherStops(t *testing.T) {
+	newGameAPI(t)
+	stopped := make(chan struct{})
+	h := startServer(t, func(in io.Reader, out io.Writer) *channelServer {
+		return &channelServer{in: in, out: out, api: signedInAPI{session: "pi-1"}, logf: func(string, ...any) {},
+			watcher: func(emit func(watchLine)) *watcher {
+				return &watcher{access: func(context.Context) (api.GameAccess, error) {
+					emit(watchLine{Stop: "timewalk is not signed in"})
+					close(stopped)
+					return api.GameAccess{}, api.ErrNoLiveGame
+				}, wake: woken(), emit: emit, now: time.Now, after: never, logf: func(string, ...any) {}}
+			}}
+	})
+	h.initialize(t)
+	<-stopped
+	res := h.call(t, 2, `{"name":"next_decision","arguments":{}}`)
+	content, _ := res["content"].([]any)
+	if res["isError"] == true || len(content) != 1 || !strings.Contains(content[0].(map[string]any)["text"].(string), `"session":"pi-1"`) {
+		t.Fatalf("tools/call after the stop = %v, want the API's answer", res)
+	}
+}
+
+// shortSocket is a socket path short enough for macOS.
+func shortSocket(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "tw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return signalPath(dir, "cc-1")
+}
+
+// A call that succeeds before its watch connects is told once it does.
+func TestSignalSocketKeepsASignalForTheNextWatch(t *testing.T) {
+	path := shortSocket(t)
+	s, err := listenSignals(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.send()
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	r := bufio.NewReader(conn)
+	if line, err := r.ReadString('\n'); line != "game\n" {
+		t.Fatalf("watch read %q (%v), want the signal sent before it connected", line, err)
+	}
+	// delivered once: a second watch hears nothing
+	conn2, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn2.Close()
+	_ = conn2.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if line, err := bufio.NewReader(conn2).ReadString('\n'); err == nil {
+		t.Errorf("second watch read %q", line)
+	}
+}
+
+// The channel Claude Code now talks to takes the socket over from one that
+// still answers, and keeps it when the old one closes.
+func TestSignalSocketTakesOverFromALiveChannel(t *testing.T) {
+	orig := takeOverAfter
+	takeOverAfter = 300 * time.Millisecond
+	t.Cleanup(func() { takeOverAfter = orig })
+	path := shortSocket(t)
+	old, err := listenSignals(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := listenSignals(path)
+	if err != nil {
+		t.Fatalf("the new channel did not listen: %v", err)
+	}
+	defer s.Close()
+	old.Close()
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatalf("after the old channel closed: %v", err)
+	}
+	defer conn.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for s.connected() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the watch did not reach the new channel")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

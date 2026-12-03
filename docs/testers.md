@@ -63,7 +63,7 @@ The game plays close to that season's rules: mana burn is on, and mulligans are 
 
 To give up, press **Concede** on the board: the game ends as Claude's win. To stop without a winner, ask Claude to end the game: it's saved as unfinished, and nobody concedes.
 
-You can have one game at a time. A game you leave alone for two hours ends by itself and is saved.
+You can have one game at a time, and it belongs to the Claude session that started it. To play it from another session, ask that session to take the game over. A game you leave alone for two hours ends by itself and is saved.
 
 ## 6. Leave notes
 
