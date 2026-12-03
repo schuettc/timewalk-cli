@@ -1,7 +1,7 @@
 ---
 name: contribute-snapshot
 description: >-
-  Researches a format's window (its events, banned list and archetypes), harvests the era's decklists verbatim from saved sources, and submits the new timewalk snapshot to the maintainer for review, all through the timewalk connector's tools, with no checkout of the timewalk repo. Use when a timewalk writer asks to "capture a snapshot of <format> <dates>", "research this window", "harvest the decks for <era>", or "contribute a snapshot".
+  Researches a format's window (its events, banned list and archetypes), harvests the era's decklists verbatim from saved sources, and submits the new timewalk snapshot to the maintainer for review, or fixes one existing deck's list against its source, all through the timewalk connector's tools, with no checkout of the timewalk repo. Use when a timewalk contributor asks to "capture a snapshot of <format> <dates>", "research this window", "harvest the decks for <era>", "contribute a snapshot", "fix the decklist for <deck>", or says "a card is wrong in <deck>".
 ---
 
 # Contributing a snapshot
@@ -14,7 +14,7 @@ You research the era and harvest its decks the way the timewalk repo's own `rese
 
 The contributor has no timewalk checkout and no archive. Read every input with the timewalk connector's tools:
 
-- `list_content()`: the snapshots that exist, by format. Check the era isn't already captured.
+- `list_content()`: the snapshots that exist, by format. For a new snapshot, check the era isn't already captured. A fix starts from an existing snapshot (below).
 - `read_content(path)`: one file under `snapshots/`, `atlas/`, `archive/manifest/` or `.claude/skills/`.
 - `read_source(src)`: an archived source's text by its `src-NNNNNN` id. Search `archive/manifest/sources.jsonl` first: the archive may already hold the era's event pages.
 
@@ -50,14 +50,26 @@ Read one finished snapshot of the same format in full (`snapshot.json`, `notes.m
 - **Write the files locally**, by their path in the repo, under `~/timewalk-contrib/<id>/`. A deck goes at `~/timewalk-contrib/<id>/snapshots/<format>-<slug>/decks/<deck>/deck.md`. Before submitting, show the contributor every decklist beside its source.
 - **Prose is optional.** A snapshot of verified lists is a finished submission. The era story and each deck's How it plays follow draft-knowledge if the contributor wants them.
 
+## Fixing an existing deck's list
+
+A contributor who finds a wrong card in a deck that's already live fixes that one deck.md, and nothing else.
+
+1. Ask the contributor for the snapshot, the deck, and what's wrong.
+2. Read the deck's `snapshots/<snapshot>/decks/<deck>/deck.md` with `read_content`, and its `source:` with `read_source`. If the contributor has a newer or better source, save it as a `source-N` as the section above says.
+3. Change only the lines the source supports, and keep everything else in the file byte for byte. The prose in deck.md and prose.md is not edited by this path.
+4. Counts stay 60 main and 15 sideboard unless the deck is flagged `nonstandard-size`. Check each changed card name against Scryfall and its legality in the deck's window, as for a new snapshot.
+5. Show the contributor the old and new lines beside the source's.
+6. Submit only that deck.md (and any saved source with `sources/sources.jsonl`), as below, with a note naming the deck, the lines changed, and the source.
+7. Tell the contributor the maintainer runs deck_verify on the list when taking it.
+
 ## Submitting
 
 1. Call `presign_submission_upload(snapshot, files)`.
-   - `snapshot` is the new folder's name (`<format>-<slug>`, as `extended-oath-trix` is).
-   - `files` are the paths relative to `~/timewalk-contrib/<id>/`: every file under `snapshots/<format>-<slug>/`, and every source copy plus `sources/sources.jsonl`. Paths outside those two are refused.
+   - `snapshot` is the new folder's name (`<format>-<slug>`, as `extended-oath-trix` is), or for a fix the existing snapshot's name.
+   - `files` are the paths relative to `~/timewalk-contrib/<id>/`: every file under `snapshots/<format>-<slug>/` (for a fix, only `snapshots/<snapshot>/decks/<deck>/deck.md`), and every source copy plus `sources/sources.jsonl`. Paths outside those two are refused.
    - Leave `id` out on the first call: it answers the submission's id and a PUT link per file. To add files before submitting, call it again with `id`.
 2. PUT each file to its link: `curl -fsS -X PUT --upload-file <file> '<link>'`. Links last 15 minutes. Every PUT must exit 0. Retry a failure once with a fresh link, then stop and say which file failed.
-3. Call `submit(id, snapshot, handle, note)`. The `note` is for the maintainer and runs up to 2,000 characters. It covers:
+3. Call `submit(id, snapshot, handle, note)`. The `note` is for the maintainer and runs up to 2,000 characters. For a fix it is the one the fix's step 6 names. For a new snapshot it covers:
    - the range and its boundaries, and the anchor
    - per deck: the stock source and the lists compared, and how many Options
    - every `[[flag: ...]]` and `flags:` entry left
