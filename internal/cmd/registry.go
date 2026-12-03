@@ -90,11 +90,13 @@ func Commands() []Command {
 			Name:    "watch",
 			Summary: "Print a line for Claude each time it is Claude's move in your live game",
 			Usage:   "timewalk watch",
-			Detail: "Asks the timewalk API for your live game and follows Claude's seat on the\n" +
-				"game's server. Each line is one JSON object, as the timewalk Claude Code\n" +
-				"plugin reads them: {\"text\": ..., \"report\": ...} when it is Claude's move or the\n" +
-				"game ends, {\"stop\": ...} when watch cannot go on (not signed in, refused).\n" +
-				"With no live game it asks again every 30 seconds and prints nothing.\n" +
+			Detail: "Waits on ~/.timewalk/run/<session>.sock until this session's timewalk\n" +
+				"channel says a game call succeeded, then asks the timewalk API once for the\n" +
+				"session's live game and follows Claude's seat on the game's server. It asks\n" +
+				"nothing on a timer. Each line is one JSON object, as the timewalk Claude Code\n" +
+				"plugin reads them: {\"text\": ..., \"report\": ...} when it is Claude's move, the\n" +
+				"game ends or the game moves to another session, {\"stop\": ...} when it runs\n" +
+				"outside a pi or Claude Code session. Signed out, it waits for the next call.\n" +
 				"On each event it rewrites ~/.timewalk/live/<session>.json, the live game\n" +
 				"the plugin's band draws above Claude Code's prompt.",
 			Group: GroupPlay,
