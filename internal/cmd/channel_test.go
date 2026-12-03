@@ -4,9 +4,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -301,5 +305,143 @@ func TestChannelUnderClaudeCodeServesToolsAndStartsNoWatcher(t *testing.T) {
 	case s := <-g.asked:
 		t.Errorf("a watcher asked for session %q's game: under Claude Code the plugin's mod runs timewalk watch", s)
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// callResult sends one tools/call and answers its result, skipping the
+// notifications the channel writes meanwhile.
+func (h *channelHarness) call(t *testing.T, id int, params string) map[string]any {
+	t.Helper()
+	h.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":%s}`, id, params))
+	for {
+		m := h.next(t)
+		if m["id"] == float64(id) {
+			res, _ := m["result"].(map[string]any)
+			return res
+		}
+	}
+}
+
+func TestChannelSignalsItsWatcherAfterASuccessfulCallOnly(t *testing.T) {
+	newGameAPI(t)
+	var c *channelServer
+	h := startServer(t, func(in io.Reader, out io.Writer) *channelServer {
+		c = newChannelServer(in, out, session.Session{ID: "pi-1"}, func(string, ...any) {})
+		c.watcher = nil // the test reads the watcher's signals itself
+		return c
+	})
+	h.initialize(t)
+	if c.wake == nil {
+		t.Fatal("a pi channel has no signals for its watcher")
+	}
+
+	if res := h.call(t, 2, `{"name":"keep_suggestions","arguments":{}}`); res["isError"] != true {
+		t.Fatalf("keep_suggestions = %v, want the API's refusal", res)
+	}
+	select {
+	case <-c.wake:
+		t.Fatal("a refused call signalled the watcher")
+	default:
+	}
+
+	if res := h.call(t, 3, `{"name":"next_decision","arguments":{}}`); res["isError"] == true {
+		t.Fatalf("next_decision = %v", res)
+	}
+	select {
+	case <-c.wake:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a successful call did not signal the watcher")
+	}
+}
+
+// shortConfigDir points ~/.timewalk at a short temporary directory, so its
+// sockets fit macOS's 104-byte limit.
+func shortConfigDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "tw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	c := authConfig()
+	c.Dir = dir
+	orig := authConfig
+	authConfig = func() auth.Config { return c }
+	t.Cleanup(func() { authConfig = orig })
+	return dir
+}
+
+func TestChannelUnderClaudeCodeSignalsOverItsSocket(t *testing.T) {
+	newGameAPI(t)
+	dir := shortConfigDir(t)
+	path := filepath.Join(dir, "run", "cc-1.sock")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil { // a dead channel's socket file
+		t.Fatal(err)
+	}
+	h := startSession(t, session.Session{ID: "cc-1", Claude: true})
+	h.initialize(t)
+
+	var conn net.Conn
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var err error
+		if conn, err = net.Dial("unix", path); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the channel never listened on %s: %v", path, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	defer conn.Close()
+	if fi, err := os.Stat(filepath.Dir(path)); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("run dir = %v (%v), want 0700", fi.Mode().Perm(), err)
+	}
+	// the channel accepts beside its loop: a call answered after the accept
+	time.Sleep(200 * time.Millisecond)
+
+	if res := h.call(t, 2, `{"name":"keep_suggestions","arguments":{}}`); res["isError"] != true {
+		t.Fatalf("keep_suggestions = %v", res)
+	}
+	if res := h.call(t, 3, `{"name":"next_decision","arguments":{}}`); res["isError"] == true {
+		t.Fatalf("next_decision = %v", res)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil || line != "game\n" {
+		t.Fatalf("watch read %q (%v), want one game line for the successful call only", line, err)
+	}
+
+	h.in.Close()
+	<-h.done
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("socket file after exit: %v, want it removed", err)
+	}
+}
+
+// A stop line (timewalk logout, a 401) ends the watching only: the tools
+// keep working.
+func TestChannelServesToolsAfterItsWatcherStops(t *testing.T) {
+	newGameAPI(t)
+	stopped := make(chan struct{})
+	h := startServer(t, func(in io.Reader, out io.Writer) *channelServer {
+		return &channelServer{in: in, out: out, api: signedInAPI{session: "pi-1"}, logf: func(string, ...any) {},
+			watcher: func(emit func(watchLine)) *watcher {
+				return &watcher{access: func(context.Context) (api.GameAccess, error) {
+					emit(watchLine{Stop: "timewalk is not signed in"})
+					close(stopped)
+					return api.GameAccess{}, api.ErrNoLiveGame
+				}, emit: emit, now: time.Now, after: never, logf: func(string, ...any) {}}
+			}}
+	})
+	h.initialize(t)
+	<-stopped
+	res := h.call(t, 2, `{"name":"next_decision","arguments":{}}`)
+	content, _ := res["content"].([]any)
+	if res["isError"] == true || len(content) != 1 || !strings.Contains(content[0].(map[string]any)["text"].(string), `"session":"pi-1"`) {
+		t.Fatalf("tools/call after the stop = %v, want the API's answer", res)
 	}
 }

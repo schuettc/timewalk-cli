@@ -4,11 +4,16 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -25,7 +30,9 @@ import (
 // capabilities.experimental["claude/channel"] and pushes each line watch
 // would print, for its own session's game, as notifications/claude/channel;
 // under Claude Code the plugin's mod runs `timewalk watch` instead, since two
-// takers in one session would split its events.
+// takers in one session would split its events. Either way the channel tells
+// the watching when one of its session's calls succeeds: the pi watcher in the
+// process, `timewalk watch` over ~/.timewalk/run/<session>.sock.
 
 const channelInstructions = "timewalk's game tools (new_game, next_decision, choose and the rest) are this " +
 	"channel's: calling them makes the game this session's. timewalk events arrive here only for the game this " +
@@ -78,6 +85,12 @@ type channelServer struct {
 	// api answers tools/list and tools/call; nil lists none.
 	api  toolsAPI
 	logf func(string, ...any)
+	// wake is the pi watcher's signals: one after each successful call.
+	wake chan struct{}
+	// socket, under Claude Code, is where the session's `timewalk watch`
+	// connects for the same signals; "" listens on nothing.
+	socket  string
+	signals *signalSocket
 
 	mu sync.Mutex
 
@@ -91,8 +104,12 @@ type channelServer struct {
 // Code it serves the tools only.
 func newChannelServer(in io.Reader, out io.Writer, s session.Session, logf func(string, ...any)) *channelServer {
 	c := &channelServer{in: in, out: out, api: signedInAPI{session: s.ID}, logf: logf}
-	if !s.Claude {
+	switch {
+	case !s.Claude:
+		c.wake = make(chan struct{}, 1)
 		c.watcher = func(emit func(watchLine)) *watcher { return liveWatcher(emit, os.Stderr, s.ID) }
+	case s.ID != "":
+		c.socket = signalPath(authConfig().Dir, s.ID)
 	}
 	return c
 }
@@ -141,6 +158,9 @@ func (s *channelServer) callTool(ctx context.Context, raw json.RawMessage) map[s
 	if res.Content == nil {
 		res.Content = []mcp.Content{}
 	}
+	if err == nil && !res.IsError {
+		s.signal()
+	}
 	return map[string]any{"result": res}
 }
 
@@ -165,14 +185,40 @@ func (s *channelServer) write(msg map[string]any) {
 	}
 }
 
+// signal tells the session's watch that a game call succeeded: the pi
+// watcher in the process, or each `timewalk watch` on the socket.
+func (s *channelServer) signal() {
+	if s.wake != nil {
+		select {
+		case s.wake <- struct{}{}:
+		default: // one waiting signal is as good as two
+		}
+	}
+	if s.signals != nil {
+		s.signals.send()
+	}
+}
+
 // serve answers the client until its stdin closes or ctx is done.
 func (s *channelServer) serve(ctx context.Context) error {
+	// The watcher's context is its own: a stop line ends the watching, never the tools.
+	watchCtx, stopWatching := context.WithCancel(ctx)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var watching, calls sync.WaitGroup
 	defer watching.Wait()
+	defer stopWatching()
 	defer calls.Wait()
 	started := false
+	if s.socket != "" {
+		signals, err := listenSignals(s.socket)
+		if err != nil {
+			s.logf("timewalk channel: no signals for timewalk watch: %v", err)
+		} else {
+			s.signals = signals
+			defer signals.Close()
+		}
+	}
 
 	sc := bufio.NewScanner(s.in)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
@@ -207,11 +253,11 @@ func (s *channelServer) serve(ctx context.Context) error {
 			}})
 			if !started && s.watcher != nil {
 				started = true
-				w := s.watcher(s.push(cancel))
+				w := s.watcher(s.push(stopWatching))
 				watching.Add(1)
 				go func() {
 					defer watching.Done()
-					if err := w.run(ctx); err != nil {
+					if err := w.run(watchCtx); err != nil {
 						s.logf("timewalk channel: %v", err)
 					}
 				}()
@@ -244,7 +290,86 @@ func (s *channelServer) serve(ctx context.Context) error {
 		// notifications (notifications/initialized, ...) and answers need nothing
 	}
 	cancel()
+	stopWatching()
 	return sc.Err()
+}
+
+// signalPath is the session's signal socket under dir (~/.timewalk).
+func signalPath(dir, session string) string {
+	return filepath.Join(dir, "run", session+".sock")
+}
+
+// signalSocket is the channel's end of the session's signal socket: each
+// connected `timewalk watch` reads one line, game, per successful call.
+type signalSocket struct {
+	ln    net.Listener
+	mu    sync.Mutex
+	conns map[net.Conn]bool
+	done  chan struct{}
+}
+
+// listenSignals listens on path, in a directory only the player reads, after
+// removing a socket file no channel answers on any more.
+func listenSignals(path string) (*signalSocket, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
+		c.Close()
+		return nil, fmt.Errorf("another channel listens on %s", path)
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	s := &signalSocket{ln: ln, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	go s.accept()
+	return s, nil
+}
+
+func (s *signalSocket) accept() {
+	defer close(s.done)
+	for {
+		c, err := s.ln.Accept()
+		if err != nil {
+			return
+		}
+		s.mu.Lock()
+		s.conns[c] = true
+		s.mu.Unlock()
+	}
+}
+
+// send writes one game line to every connected watch, dropping the ones gone.
+func (s *signalSocket) send() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.conns {
+		_ = c.SetWriteDeadline(time.Now().Add(time.Second))
+		if _, err := io.WriteString(c, "game\n"); err != nil {
+			c.Close()
+			delete(s.conns, c)
+		}
+	}
+}
+
+// Close stops listening, removes the socket file and closes each watch's connection.
+func (s *signalSocket) Close() error {
+	err := s.ln.Close()
+	<-s.done
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.conns {
+		c.Close()
+		delete(s.conns, c)
+	}
+	return err
 }
 
 // push turns watch's lines into channel events; a stop line is logged and
