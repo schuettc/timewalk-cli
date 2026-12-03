@@ -147,6 +147,9 @@ func (w *watcher) run(ctx context.Context) error {
 // true when ctx is done or watch must stop.
 func (w *watcher) watch(ctx context.Context) (stop bool) {
 	lost := lostFirst
+	// followed is whether this wake has opened its game's socket: from then on
+	// the player's turn sends no signal, so errors are retried until they pass.
+	followed := false
 	for {
 		a, err := w.access(ctx)
 		if ctx.Err() != nil {
@@ -171,10 +174,10 @@ func (w *watcher) watch(ctx context.Context) (stop bool) {
 		case errors.As(err, &starting):
 			wait = starting.RetryAfter
 		default:
-			// A token that won't refresh, or the API out of reach: asked
-			// again a few times, then left to the next signal.
+			// A token that won't refresh, or the API out of reach: before a
+			// game, asked again a few times, then left to the next signal.
 			w.logf("timewalk watch: %v", err)
-			if lost >= lostMost {
+			if !followed && lost >= lostMost {
 				return false
 			}
 			wait = lost
@@ -184,7 +187,12 @@ func (w *watcher) watch(ctx context.Context) (stop bool) {
 			return false
 		}
 		if wait == 0 {
-			err = w.follow(ctx, a)
+			var dialed bool
+			dialed, err = w.follow(ctx, a)
+			if dialed {
+				followed = true
+				lost = lostFirst
+			}
 			switch {
 			case ctx.Err() != nil:
 				return true
@@ -214,10 +222,10 @@ func (w *watcher) watch(ctx context.Context) (stop bool) {
 }
 
 // follow holds the seat's events socket until the game ends, the token is
-// due for renewal, or the socket is lost.
-func (w *watcher) follow(ctx context.Context, a api.GameAccess) error {
+// due for renewal, or the socket is lost; dialed is whether the socket opened.
+func (w *watcher) follow(ctx context.Context, a api.GameAccess) (dialed bool, err error) {
 	if w.ended[a.GameId] {
-		return errEnded
+		return false, errEnded
 	}
 	dial := w.dial
 	if dial == nil {
@@ -225,8 +233,14 @@ func (w *watcher) follow(ctx context.Context, a api.GameAccess) error {
 	}
 	conn, err := dial(ctx, a)
 	if err != nil {
-		return err
+		return false, err
 	}
+	return true, w.hold(ctx, a, conn)
+}
+
+// hold reads the opened socket until the game ends, the token is due for
+// renewal, or the socket is lost.
+func (w *watcher) hold(ctx context.Context, a api.GameAccess, conn eventConn) error {
 	type message struct {
 		data []byte
 		err  error

@@ -104,11 +104,15 @@ func Commands() []Command {
 		},
 		{
 			Name:    "channel",
-			Summary: "The same events as watch, as a channel server for pi",
+			Summary: "The game's tools for pi and Claude Code, and watch's events for pi",
 			Usage:   "timewalk channel",
 			Detail: "A channels.tools channel server: newline-delimited JSON-RPC over stdio,\n" +
-				"pushing notifications/claude/channel with each line watch would print.\n" +
-				"pi starts it from ~/.pi/agent/channels.json.",
+				"serving the timewalk API's game tools in pi and in Claude Code. In pi it\n" +
+				"is also the watch, pushing notifications/claude/channel with each line\n" +
+				"watch would print; under Claude Code it tells the session's `timewalk watch`\n" +
+				"over ~/.timewalk/run/<session>.sock when a game call succeeds.\n" +
+				"pi starts it from ~/.pi/agent/channels.json; the Claude Code plugin from\n" +
+				"its MCP server entry.",
 			Group: GroupPlay,
 			Run:   runChannel,
 		},

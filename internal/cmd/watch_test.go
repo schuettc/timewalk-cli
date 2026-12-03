@@ -646,3 +646,84 @@ func TestWatchHearsItsChannelsSocketAndReconnects(t *testing.T) {
 		ch.Close() // the channel exits
 	}
 }
+
+// Once the watch follows a game, the player's turn sends no signal: a lost
+// socket and an API out of reach are retried for as long as it takes.
+func TestWatchKeepsAFollowedGameThroughALongOutage(t *testing.T) {
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	failing := 0
+	c := &counted{answer: func() (api.GameAccess, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if failing > 0 {
+			failing--
+			return api.GameAccess{}, fmt.Errorf("the API is out of reach")
+		}
+		return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
+	}}
+	var waits []time.Duration
+	h := newHarness(c.access, func(d time.Duration) <-chan time.Time {
+		if d > lostMost {
+			return nil // the renewal timer
+		}
+		mu.Lock()
+		waits = append(waits, d)
+		mu.Unlock()
+		ch := make(chan time.Time, 1)
+		ch <- time.Time{}
+		return ch
+	}, now)
+	h.start()
+	defer h.stop()
+	h.tell()
+
+	first := seat.next(t)
+	mu.Lock()
+	failing = 8
+	mu.Unlock()
+	first.ws.Close() // the socket is lost, and the API with it
+	second := seat.next(t)
+	second.send(t, event(4, "MAIN1", 9, false, ""))
+	if l := h.line(t); l.Report != testGame+".9" {
+		t.Fatalf("line = %+v", l)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if fmt.Sprint(waits) != "[1s 2s 4s 8s 16s 30s 30s 30s 30s]" {
+		t.Errorf("waited %v, want 1s doubling to 30s until the API answers", waits)
+	}
+}
+
+// After a dial the next lost socket is retried after a second again.
+func TestWatchRetriesSoonAfterADialThatWorked(t *testing.T) {
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	c := &counted{answer: func() (api.GameAccess, error) { return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil }}
+	var mu sync.Mutex
+	var waits []time.Duration
+	h := newHarness(c.access, func(d time.Duration) <-chan time.Time {
+		if d > lostMost {
+			return nil
+		}
+		mu.Lock()
+		waits = append(waits, d)
+		mu.Unlock()
+		ch := make(chan time.Time, 1)
+		ch <- time.Time{}
+		return ch
+	}, now)
+	h.start()
+	defer h.stop()
+	h.tell()
+	for i := 0; i < 3; i++ {
+		seat.next(t).ws.Close()
+	}
+	seat.next(t)
+	mu.Lock()
+	defer mu.Unlock()
+	if fmt.Sprint(waits) != "[1s 1s 1s]" {
+		t.Errorf("waited %v, want 1s after each socket that connected", waits)
+	}
+}

@@ -456,3 +456,76 @@ func TestChannelServesToolsAfterItsWatcherStops(t *testing.T) {
 		t.Fatalf("tools/call after the stop = %v, want the API's answer", res)
 	}
 }
+
+// shortSocket is a socket path short enough for macOS.
+func shortSocket(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "tw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return signalPath(dir, "cc-1")
+}
+
+// A call that succeeds before its watch connects is told once it does.
+func TestSignalSocketKeepsASignalForTheNextWatch(t *testing.T) {
+	path := shortSocket(t)
+	s, err := listenSignals(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.send()
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	r := bufio.NewReader(conn)
+	if line, err := r.ReadString('\n'); line != "game\n" {
+		t.Fatalf("watch read %q (%v), want the signal sent before it connected", line, err)
+	}
+	// delivered once: a second watch hears nothing
+	conn2, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn2.Close()
+	_ = conn2.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if line, err := bufio.NewReader(conn2).ReadString('\n'); err == nil {
+		t.Errorf("second watch read %q", line)
+	}
+}
+
+// The channel Claude Code now talks to takes the socket over from one that
+// still answers, and keeps it when the old one closes.
+func TestSignalSocketTakesOverFromALiveChannel(t *testing.T) {
+	orig := takeOverAfter
+	takeOverAfter = 300 * time.Millisecond
+	t.Cleanup(func() { takeOverAfter = orig })
+	path := shortSocket(t)
+	old, err := listenSignals(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := listenSignals(path)
+	if err != nil {
+		t.Fatalf("the new channel did not listen: %v", err)
+	}
+	defer s.Close()
+	old.Close()
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatalf("after the old channel closed: %v", err)
+	}
+	defer conn.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for s.connected() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the watch did not reach the new channel")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}

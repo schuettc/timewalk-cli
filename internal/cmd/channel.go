@@ -305,13 +305,25 @@ func signalPath(dir, session string) string {
 // connected `timewalk watch` reads one line, game, per successful call.
 type signalSocket struct {
 	ln    net.Listener
+	path  string
+	file  os.FileInfo
 	mu    sync.Mutex
 	conns map[net.Conn]bool
-	done  chan struct{}
+	// pending is a call that succeeded with no watch to tell: the next watch
+	// to connect is told.
+	pending bool
+	done    chan struct{}
 }
 
-// listenSignals listens on path, in a directory only the player reads, after
-// removing a socket file no channel answers on any more.
+// takeOverAfter is how long a channel waits for one still answering on its
+// session's socket (Claude Code reconnecting its MCP server) to close before
+// taking the socket over.
+var takeOverAfter = 3 * time.Second
+
+// listenSignals listens on path, in a directory only the player reads. A
+// socket file no channel answers on is removed; one a channel still answers
+// on is taken over after takeOverAfter, since this channel is the one the
+// session now talks to.
 func listenSignals(path string) (*signalSocket, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
@@ -319,9 +331,12 @@ func listenSignals(path string) (*signalSocket, error) {
 	if err := os.Chmod(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
+	for until := time.Now().Add(takeOverAfter); time.Now().Before(until); time.Sleep(takeOverAfter / 10) {
+		c, err := net.DialTimeout("unix", path, time.Second)
+		if err != nil {
+			break
+		}
 		c.Close()
-		return nil, fmt.Errorf("another channel listens on %s", path)
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -330,7 +345,14 @@ func listenSignals(path string) (*signalSocket, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &signalSocket{ln: ln, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	// Close removes the file only while it is still this channel's.
+	ln.(*net.UnixListener).SetUnlinkOnClose(false)
+	file, err := os.Stat(path)
+	if err != nil {
+		ln.Close()
+		return nil, err
+	}
+	s := &signalSocket{ln: ln, path: path, file: file, conns: map[net.Conn]bool{}, done: make(chan struct{})}
 	go s.accept()
 	return s, nil
 }
@@ -344,20 +366,37 @@ func (s *signalSocket) accept() {
 		}
 		s.mu.Lock()
 		s.conns[c] = true
+		if s.pending && s.tell(c) {
+			s.pending = false
+		}
 		s.mu.Unlock()
 	}
 }
 
-// send writes one game line to every connected watch, dropping the ones gone.
+// tell writes one game line to c, dropping it when it is gone; s.mu is held.
+func (s *signalSocket) tell(c net.Conn) bool {
+	_ = c.SetWriteDeadline(time.Now().Add(time.Second))
+	if _, err := io.WriteString(c, "game\n"); err != nil {
+		c.Close()
+		delete(s.conns, c)
+		return false
+	}
+	return true
+}
+
+// send writes one game line to every connected watch, dropping the ones
+// gone, or keeps it for the next watch to connect when none heard it.
 func (s *signalSocket) send() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	told := false
 	for c := range s.conns {
-		_ = c.SetWriteDeadline(time.Now().Add(time.Second))
-		if _, err := io.WriteString(c, "game\n"); err != nil {
-			c.Close()
-			delete(s.conns, c)
+		if s.tell(c) {
+			told = true
 		}
+	}
+	if !told {
+		s.pending = true
 	}
 }
 
@@ -365,6 +404,9 @@ func (s *signalSocket) send() {
 func (s *signalSocket) Close() error {
 	err := s.ln.Close()
 	<-s.done
+	if fi, statErr := os.Stat(s.path); statErr == nil && os.SameFile(fi, s.file) {
+		os.Remove(s.path)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for c := range s.conns {
