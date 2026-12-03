@@ -26,7 +26,7 @@ import (
 // plugin's MCP server for Claude Code: newline-delimited JSON-RPC 2.0 over
 // stdio. It carries the API's tools, listing them and passing each call to
 // the API with the CLI's sign-in and the session's Timewalk-Session header,
-// which makes the game that session's. Under pi it also declares
+// by which the API answers only the session that owns the game. Under pi it also declares
 // capabilities.experimental["claude/channel"] and pushes each line watch
 // would print, for its own session's game, as notifications/claude/channel;
 // under Claude Code the plugin's mod runs `timewalk watch` instead, since two
@@ -35,9 +35,11 @@ import (
 // process, `timewalk watch` over ~/.timewalk/run/<session>.sock.
 
 const channelInstructions = "timewalk's game tools (new_game, next_decision, choose and the rest) are this " +
-	"channel's: calling them makes the game this session's. timewalk events arrive here only for the game this " +
-	"session plays: one when it is Claude's move, and one when the game ends. On a move, call next_decision for " +
-	"the game the event names, then choose. On a game's end, tell the player."
+	"channel's. A game belongs to the session that started it: another session takes it over only with take_game, " +
+	"and only when the player asks. timewalk events arrive here only for the game this session plays: one when it " +
+	"is Claude's move, one when the game ends, and one if the game moves to another session. On a move, call " +
+	"next_decision for the game the event names, then choose. On a game's end, tell the player. On a move to " +
+	"another session, stop playing that game."
 
 // channelStdin is what `timewalk channel` reads; tests swap it.
 var channelStdin io.Reader = os.Stdin

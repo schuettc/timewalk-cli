@@ -1,9 +1,11 @@
-// The band's pure parts (plugins/timewalk/hooks/band-view.js), run with
-// `node --test test/`; plugin_test.go runs it under `go test`.
+// The band's pure parts (plugins/timewalk/hooks/band-view.js), and the one
+// session id band.js keeps, run with `node --test test/`; plugin_test.go runs
+// it under `go test`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { bandSegments, deckName, noteReply, parseNoteArgs } from '../plugins/timewalk/hooks/band-view.js'
+import { register } from '../plugins/timewalk/hooks/band.js'
 
 const live = {
   gameId: '20261128T1402Z-a91c',
@@ -102,4 +104,39 @@ test('a failed note says why, and that nothing was kept', () => {
     noteReply('gg', { code: 1, stdout: '', stderr: 'timewalk: leave_note: no live game for this session\n' }),
     'No note kept: leave_note: no live game for this session',
   )
+})
+
+// After /clear Claude Code answers a new session id, but the channel and
+// `timewalk watch` keep the first: so do the band and /timewalk note.
+test('the band and /timewalk note keep the first session id across /clear', async () => {
+  const handlers = {}
+  // band.js's own hooks are the ones with a matcher; register.js's have none
+  register((event, ...rest) => {
+    if (rest.length === 2) handlers[event] = rest[1]
+  })
+  let id = 'first'
+  const read = []
+  const env = []
+  const $ = {
+    session: { id: async () => id },
+    env: { get: async () => '/home/p' },
+    fs: { exists: async path => (read.push(path), false), read: async () => null },
+    clock: { every: () => ({ cancel() {} }) },
+    command: { register: async () => {} },
+    ui: { invalidate() {}, log() {} },
+    process: {
+      spawn: ({ env: e }) => {
+        env.push(e.CLAUDE_CODE_SESSION_ID)
+        return { async *[Symbol.asyncIterator]() {}, result: Promise.resolve({ code: 0 }) }
+      },
+    },
+  }
+  await handlers['session.start']($, {}, async () => ({}))
+  id = 'second' // /clear
+  await handlers['turn.start']($, {}, async () => ({}))
+  await handlers['command.run']($, { args: 'note held up a land' })
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.ok(read.length > 0, 'the band read no live file')
+  assert.deepEqual([...new Set(read)], ['/home/p/.timewalk/live/first.json'])
+  assert.deepEqual(env, ['first'])
 })
