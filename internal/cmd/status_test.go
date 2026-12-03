@@ -80,13 +80,14 @@ func TestStatusCheckSuccessRemovesCheckJSON(t *testing.T) {
 }
 
 // Every tester can play once signed in; the writers and readers lists are
-// only the game store's, so status names them on a line of their own.
+// only the game store's, so status names them on a line of their own. A
+// writer is a contributor, and the Contributing line says whether you are one.
 func TestStatusSaysYouCanPlayAndNamesTheStoreAccess(t *testing.T) {
 	for _, row := range []struct {
-		whoami, store string
+		whoami, store, contributing string
 	}{
-		{`{"userId":"user_123","writer":false,"reader":false}`, "Game store: none"},
-		{`{"userId":"user_123","writer":true,"reader":false}`, "Game store: writer"},
+		{`{"userId":"user_123","writer":false,"reader":false}`, "Game store: none", "Contributing: not yet. Ask the person who invited you to make you a contributor; see play.timewalk.gg/contribute"},
+		{`{"userId":"user_123","writer":true,"reader":false}`, "Game store: writer", "Contributing: yes. Ask Claude to draft or fix a playbook, a decklist or a snapshot; see play.timewalk.gg/contribute"},
 	} {
 		server := mcp.NewServer(&mcp.Implementation{Name: "timewalk", Version: "test"}, nil)
 		mcp.AddTool(server, &mcp.Tool{Name: "whoami"}, func(context.Context, *mcp.CallToolRequest, any) (*mcp.CallToolResult, any, error) {
@@ -104,7 +105,7 @@ func TestStatusSaysYouCanPlayAndNamesTheStoreAccess(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v\n%s", err, out.String())
 		}
-		for _, want := range []string{"ada@example.com", "user_123", "You can play.", row.store} {
+		for _, want := range []string{"ada@example.com", "user_123", "You can play.", row.store, row.contributing} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("status printed %q, missing %q", out.String(), want)
 			}

@@ -65,6 +65,11 @@ func runStatus(args []string, out io.Writer) error {
 	default:
 		fmt.Fprintln(out, "Game store: none (needed only to upload or search games)")
 	}
+	if id.Writer {
+		fmt.Fprintln(out, "Contributing: yes. Ask Claude to draft or fix a playbook, a decklist or a snapshot; see play.timewalk.gg/contribute")
+	} else {
+		fmt.Fprintln(out, "Contributing: not yet. Ask the person who invited you to make you a contributor; see play.timewalk.gg/contribute")
+	}
 	return nil
 }
 
