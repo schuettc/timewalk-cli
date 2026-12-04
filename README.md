@@ -62,10 +62,10 @@ Then ask pi for a game of timewalk. Every pi session runs the channel, and the g
 
 ## Contribute snapshots and playbooks
 
-Anyone on the timewalk writers list (playing needs only a sign-in; the writers list lets you contribute) can write a deck's playbook or capture a new snapshot and send it to the maintainer, who reviews it and opens the pull request. You don't need the timewalk repo: the plugin's skills read its snapshots, atlas and archived sources through the timewalk tools.
+Anyone who is a contributor (playing needs only a sign-in) can write a deck's playbook, revise one, fix a decklist, or capture a new snapshot, and send it to the maintainer, who reviews it and opens the pull request. For a small wording fix, use Suggest an edit on play.timewalk.gg. Every way in, and how to become a contributor, is at [play.timewalk.gg/contribute](https://play.timewalk.gg/contribute). You don't need the timewalk repo: the plugin's skills read its snapshots, atlas and archived sources through the timewalk tools. `timewalk status` says whether you are a contributor.
 
 1. Install the plugin as for playing ([Claude Code](#play-claude-from-claude-code) or [pi](#play-claude-from-pi); in pi, fetch `plugins/timewalk/skills/contribute-playbook/SKILL.md` and `contribute-snapshot/SKILL.md` the same way as the playing skill, into `~/.pi/agent/skills/<name>/SKILL.md`).
-2. Ask Claude to draft a playbook for `<deck>` (`contribute-playbook`), or to capture a snapshot of `<format>` from `<dates>` (`contribute-snapshot`). It asks your handle once: claims from your own play are cited as yours, `[[player-<handle>]]`.
+2. Ask Claude to draft or revise the playbook for `<deck>` (`contribute-playbook`), to fix the decklist for `<deck>`, or to capture a snapshot of `<format>` from `<dates>` (`contribute-snapshot`). It asks your handle once: claims from your own play are cited as yours, `[[player-<handle>]]`.
 3. Pages it reads that the archive doesn't hold yet are saved in `~/timewalk-contrib/<id>/sources/` and uploaded with the files. When you've read the draft, it submits it.
 
 `list_submissions` shows each submission's state: waiting, taken (with the pull request) or declined (with the maintainer's note).
