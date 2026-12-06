@@ -46,19 +46,19 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 
 ## Between games
 
-In a best of three, `next_decision` says "Sideboard now" after a game that doesn't end the match. Then:
+In a best of three, after `timewalk: game <id> ended.` for a game that doesn't end the match, call `next_decision`: it says "Sideboard now". Then:
 
 1. Call `my_deck`.
 2. Follow the playbook's Sideboard line for this opponent: its Exceptions entry for this deck first, else the Sideboard line of the Against section for the opponent's kind.
 3. Call `sideboard` once, with your ins and outs and one line on why.
 4. Never tell the player what you changed: each side's sideboarding stays hidden until the match ends.
-5. Keep calling `next_decision` until it is not your move. It says "Waiting for the player to sideboard" until the next game starts.
+5. Stop. The next prompt wakes you once the player has sideboarded and the next game needs you.
 
 When `next_decision` asks you to play or draw (you lost the last game), choose as the playbook says. When it says nothing, play first.
 
 ## The game's end
 
-On `timewalk: game <id> ended.` tell the player the result (who won, as the prompt says) in one or two lines, suggest a note for anything you got wrong, and stop. In a match, a game's end leads to the next game (see Between games) until the match is over: two wins, or three games.
+On `timewalk: game <id> ended.` tell the player the result (who won, as the prompt says) in one or two lines, suggest a note for anything you got wrong, and stop, unless the game is part of a match that isn't over (two wins, or three games): then go on to Between games.
 
 ## Conceding
 
