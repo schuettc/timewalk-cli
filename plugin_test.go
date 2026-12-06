@@ -71,8 +71,8 @@ func TestPluginWiring(t *testing.T) {
 func TestPluginSkills(t *testing.T) {
 	skills := map[string][]string{
 		"playing-timewalk": {
-			"new_game", "next_decision", "choose", "## With subagents", "brief: true",
-			"timewalk:mulligan", "timewalk:combat", "timewalk:main", "timewalk:rest",
+			"new_game", "next_decision", "choose", "## With subagents", "orchestrator.md", "without subagents",
+			"Reading the game",
 		},
 		"contribute-playbook": {
 			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
@@ -114,6 +114,9 @@ func TestPluginSkills(t *testing.T) {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s lacks %q", name, want)
 			}
+		}
+		if name == "playing-timewalk" && strings.Contains(body, "timewalk:rest") {
+			t.Errorf("%s still routes roles by hand; orchestrator.md holds the routing", name)
 		}
 	}
 
