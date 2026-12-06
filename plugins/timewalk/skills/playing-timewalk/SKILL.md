@@ -12,10 +12,11 @@ The game belongs to the session that started it: a "your move" prompt only ever 
 
 ## Starting a game
 
-1. When the player asks for a game, call `new_game`. Pick from the decks its description lists, or use the one the player names.
-2. Give the player the board link `new_game` returns (play.timewalk.gg/g/<game id>), and say they play there.
-3. Call `my_deck` once, to know your deck. Don't call it again in the game.
-4. Stop. Your turn ends here; the next prompt wakes you when it is your move.
+1. When the player hasn't said how long, ask "One game or best of three?" and wait for the answer. When they said (for example "best of three, I'll play The Rock"), don't ask.
+2. Call `new_game` with `best_of` set to 1 or 3. Pick from the decks its description lists, or use the one the player names.
+3. Give the player the board link `new_game` returns (play.timewalk.gg/g/<game id>), and say they play there.
+4. Call `my_deck` once, to know your deck. Don't call it again in the game (a match's sideboarding is the one exception: see Between games).
+5. Stop. Your turn ends here; the next prompt wakes you when it is your move.
 
 ## With subagents
 
@@ -44,9 +45,21 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 - Give the player their beginning-of-combat window: when you mean to attack and your last main-phase decision before combat comes, say in one line that you are going to combat and ask whether they act first, then stop; pass into combat once they answer.
 - While it is the player's move, write nothing: no "your move" line and no reminder.
 
+## Between games
+
+In a best of three, after `timewalk: game <id> ended.` for a game that doesn't end the match, call `next_decision`: it says "Sideboard now". Then:
+
+1. Call `my_deck`.
+2. Follow the playbook's Sideboard line for this opponent: its Exceptions entry for this deck first, else the Sideboard line of the Against section that names this deck.
+3. Call `sideboard` once, with your ins and outs and one line on why.
+4. Never tell the player what you changed: each side's sideboarding stays hidden until the match ends.
+5. Call `next_decision` once: it says where the match stands. Then stop; the next prompt wakes you once the player has sideboarded and the next game needs you.
+
+When `next_decision` asks you to play or draw (you lost the last game), choose as the playbook says, with your reason as for any choice. When it says nothing, play first.
+
 ## The game's end
 
-On `timewalk: game <id> ended.` tell the player the result (who won, as the prompt says) in one or two lines, suggest a note for anything you got wrong, and stop.
+On `timewalk: game <id> ended.` tell the player the result (who won, as the prompt says) in one or two lines, suggest a note for anything you got wrong, and stop, unless the game is part of a match that isn't over (two wins, or three games): then go on to Between games.
 
 ## Conceding
 
