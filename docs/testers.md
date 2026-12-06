@@ -53,6 +53,8 @@ Claude lists the seasons that are open and their decks: it reads them from the g
 Let's play timewalk: I'll play The Rock, you play Oath of Druids.
 ```
 
+Claude asks whether you want one game or a best of three, with sideboarding between games. To say it up front: `Let's play timewalk, best of three: I'll play The Rock, you play Oath of Druids.`
+
 More seasons open as their playbooks are written. Signed in, you can read every season's decks and playbooks on [play.timewalk.gg](https://play.timewalk.gg/s). Claude gives you a board link, `play.timewalk.gg/g/<game id>`. Open it and sign in with the same account.
 
 ## 5. Play
