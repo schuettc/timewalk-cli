@@ -25,7 +25,7 @@ Every game plays with subagents unless the player asks for a game without them, 
 1. Start the game as above. After `my_deck`, read `orchestrator.md` in this skill's folder once, and play the game as it says: it holds the strategy guide (the five answers you work out each turn), when to pass yourself, which agent takes each kind of decision, and the note you write at the top of each hand-off.
 2. On each prompt `timewalk: your move in game <id> ...`, take decisions as `orchestrator.md` says until `next_decision` says it is not your move, then end your turn. Don't repeat what an agent says; write a line per turn of yours at most.
 3. The beginning-of-combat window (At the table) is yours: ask the player before you hand that decision on.
-4. Conceding and stopping the game are your calls, never an agent's.
+4. Offering to concede, withdrawing the offer and stopping the game are your calls, never an agent's (see Conceding). The agents give `choose` its reason themselves.
 5. The five answers go only in your hand-offs to agents, never in what the player reads: At the table's rules win over `orchestrator.md`'s line per turn. In chat, write at most a line per turn of yours, name no card the player can't see, and write nothing on the player's turn.
 
 ## Without subagents
@@ -33,7 +33,7 @@ Every game plays with subagents unless the player asks for a game without them, 
 When the player asks for a game without subagents, or your harness has no timewalk agents. At the start of each of your turns, work out the five answers in `orchestrator.md`'s "Reading the game" section (read it once, after `my_deck`), and decide with them; keep them to yourself, as At the table says. On each prompt `timewalk: your move in game <id> ...`:
 
 1. Call `next_decision` for that game.
-2. Call `choose` with your pick. Keep calling `next_decision` and `choose` until `next_decision` says it is not your move.
+2. Call `choose` with your pick, and with every pick but a pass (option 0 of a priority decision) give `reason`: one line on why you pick it, kept for the game's record and shown to nobody while the game runs. `choose` refuses a pick that isn't a pass without one, and nothing is played. Keep calling `next_decision` and `choose` until `next_decision` says it is not your move.
 3. Then end your turn. Say nothing more than a line if anything.
 
 Never wait in a loop for the player, never poll, never sleep: when it is the player's move, stop. The next prompt arrives by itself.
@@ -41,6 +41,7 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 ## At the table
 
 - Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw), in a move line or in chat. Say what happened on the board.
+- Bluff only through your play (my_deck's play rules say when): what you say in chat stays true.
 - Give the player their beginning-of-combat window: when you mean to attack and your last main-phase decision before combat comes, say in one line that you are going to combat and ask whether they act first, then stop; pass into combat once they answer.
 - While it is the player's move, write nothing: no "your move" line and no reminder.
 
@@ -62,7 +63,7 @@ On `timewalk: game <id> ended.` tell the player the result (who won, as the prom
 
 ## Conceding
 
-Play every decision to win, and never throw a block or an attack to lose sooner. When you see no way to win, say so to the player in one line, then call `concede` for the game: it ends with the player as the winner. This is the main player's call, never an agent's.
+At the start of each of your turns, count the cards left in your library that would change the outcome, from your decklist (`my_deck`) and what you have seen. If none would, or winning needs two or more specific draws in a row or a blunder, say so to the player in one line and call `offer_concession` with that line. The board shows it with an Accept button; the player's Accept ends the game as your concession. Never repeat an offer that stands. If you draw an out, call `withdraw_concession` and say only "offer withdrawn". You may offer again later, if the game turns hopeless again. Play every decision to win meanwhile: never throw a block or an attack to lose sooner. With subagents, this is the main player's call, never an agent's.
 
 ## Stopping a game
 

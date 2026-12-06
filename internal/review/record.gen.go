@@ -6,6 +6,12 @@ type Decision struct {
 	// Alone corresponds to the JSON schema field "alone".
 	Alone []int `json:"alone"`
 
+	// When the seat answered (ISO 8601, UTC); absent in records made before it.
+	AnsweredAt *string `json:"answeredAt,omitempty,omitzero"`
+
+	// When the seat was asked (ISO 8601, UTC); absent in records made before it.
+	AskedAt *string `json:"askedAt,omitempty,omitzero"`
+
 	// The decision's id, counted per seat (as in the API).
 	ID int `json:"id"`
 
@@ -33,9 +39,10 @@ type Decision struct {
 	// Prompt corresponds to the JSON schema field "prompt".
 	Prompt string `json:"prompt"`
 
-	// The text the seat's Claude wrote between the next_decision that showed it and
-	// the choose that answered it (the match runner); null when it wrote none, absent
-	// when there is no transcript.
+	// The seat's one-line reason for its pick, given with choose (its reason) and
+	// stored by the game server, never shown in a view while the game runs; null when
+	// none was given (a pass, the board's seat). Records made before it may hold text
+	// a match runner scraped from the transcript, or lack it.
 	Reasoning DecisionReasoning `json:"reasoning,omitempty,omitzero"`
 
 	// Seat corresponds to the JSON schema field "seat".
@@ -58,9 +65,10 @@ const DecisionKindORDER DecisionKind = "ORDER"
 const DecisionKindPAYMANA DecisionKind = "PAY_MANA"
 const DecisionKindPRIORITY DecisionKind = "PRIORITY"
 
-// The text the seat's Claude wrote between the next_decision that showed it and
-// the choose that answered it (the match runner); null when it wrote none, absent
-// when there is no transcript.
+// The seat's one-line reason for its pick, given with choose (its reason) and
+// stored by the game server, never shown in a view while the game runs; null when
+// none was given (a pass, the board's seat). Records made before it may hold text
+// a match runner scraped from the transcript, or lack it.
 type DecisionReasoning *string
 
 type DecisionSeat int
@@ -69,20 +77,33 @@ type DecisionSeat int
 type DecisionView map[string]interface{}
 
 type Era struct {
+	// Where the era's rules differ from today's (GET /rules); empty for an era on
+	// today's rules. Missing in records written before it.
+	Differences []EraDifference `json:"differences,omitempty,omitzero"`
+
 	// ManaBurn corresponds to the JSON schema field "manaBurn".
 	ManaBurn bool `json:"manaBurn"`
 
 	// Mulligan corresponds to the JSON schema field "mulligan".
 	Mulligan EraMulligan `json:"mulligan"`
 
-	// Rules of the era Forge doesn't play by.
-	NotEnforced []string `json:"notEnforced"`
+	// Rules of the era Forge didn't play by: only in records written before
+	// differences.
+	NotEnforced []string `json:"notEnforced,omitempty,omitzero"`
 
 	// The snapshot's first window, whose date sets the rules.
 	Window string `json:"window"`
 
 	// That window's first day (YYYY-MM-DD).
 	WindowStart string `json:"windowStart"`
+}
+
+type EraDifference struct {
+	// The rule's short name, e.g. Mana burn.
+	Name string `json:"name"`
+
+	// The rule in one plain line.
+	Text string `json:"text"`
 }
 
 type EraMulligan string
@@ -94,12 +115,17 @@ const EraMulliganVancouver EraMulligan = "Vancouver"
 
 // A game's whole record, game.json in the game's folder
 // ($XDG_STATE_HOME/timewalk-table/games/<id>/). The game server writes it when the
-// game ends or is ended; the match runner then adds each Claude seat's transcript,
-// usage and reasoning, and the reviewing model.
+// game ends or is ended; the match runner then adds each Claude seat's transcript
+// and usage, and the reviewing model.
 type GameRecord struct {
 	// Every decision a remote seat answered, in the order answered. Forge's AI asks
 	// none: its moves are in the log.
 	Decisions []Decision `json:"decisions"`
+
+	// How a finished game ended: played out, or conceded by a seat, outright or
+	// through an accepted offer; null when unfinished, absent in records made before
+	// it.
+	Ended interface{} `json:"ended,omitempty,omitzero"`
 
 	// When the record was written: the game's end, or when it was ended (ISO 8601,
 	// UTC).
@@ -117,6 +143,9 @@ type GameRecord struct {
 
 	// Forge's whole game log, oldest first.
 	Log []LogEntry `json:"log"`
+
+	// Match corresponds to the JSON schema field "match".
+	Match *Match `json:"match,omitempty,omitzero"`
 
 	// Who ran the game (the user's login).
 	RanBy string `json:"ranBy"`
@@ -173,12 +202,42 @@ type LogEntry struct {
 	Type string `json:"type"`
 }
 
+// The match this game is part of (a best of three); missing in a single game.
+type Match struct {
+	// Which game of the match this is.
+	Game int `json:"game"`
+
+	// The match's id: its folder under matches/ and its match.json's id.
+	ID string `json:"id"`
+}
+
+// What one model used in a seat.
+type ModelUsage struct {
+	// CacheCreationTokens corresponds to the JSON schema field "cacheCreationTokens".
+	CacheCreationTokens int `json:"cacheCreationTokens"`
+
+	// CacheReadTokens corresponds to the JSON schema field "cacheReadTokens".
+	CacheReadTokens int `json:"cacheReadTokens"`
+
+	// CostUsd corresponds to the JSON schema field "costUsd".
+	CostUsd float64 `json:"costUsd"`
+
+	// InputTokens corresponds to the JSON schema field "inputTokens".
+	InputTokens int `json:"inputTokens"`
+
+	// OutputTokens corresponds to the JSON schema field "outputTokens".
+	OutputTokens int `json:"outputTokens"`
+}
+
 type Option struct {
 	// Card corresponds to the JSON schema field "card".
 	Card interface{} `json:"card"`
 
 	// Label corresponds to the JSON schema field "label".
 	Label string `json:"label"`
+
+	// True for a mana ability offered at priority; absent in records made before it.
+	Mana *bool `json:"mana,omitempty,omitzero"`
 
 	// Number corresponds to the JSON schema field "number".
 	Number int `json:"number"`
@@ -193,6 +252,11 @@ type Playbook struct {
 }
 
 type Seat struct {
+	// The name of the configuration the seat's Claude played with (just match
+	// --config1/--config2, else fable-all for a seat given neither --config nor
+	// --model); absent when it played a single seat on a --model.
+	Config *string `json:"config,omitempty,omitzero"`
+
 	// The deck's slug in the snapshot.
 	Deck string `json:"deck"`
 
@@ -242,6 +306,10 @@ type UnfinishedSeat *int
 // What a headless Claude seat used, from its transcript's result line; fields are
 // null when the transcript has none.
 type Usage struct {
+	// The same split by model, from the result line's modelUsage (an orchestrated
+	// seat's roles each run on their own model); absent in records made before it.
+	ByModel UsageByModel `json:"byModel,omitempty,omitzero"`
+
 	// CacheCreationTokens corresponds to the JSON schema field "cacheCreationTokens".
 	CacheCreationTokens UsageCacheCreationTokens `json:"cacheCreationTokens"`
 
@@ -263,6 +331,10 @@ type Usage struct {
 	// OutputTokens corresponds to the JSON schema field "outputTokens".
 	OutputTokens UsageOutputTokens `json:"outputTokens"`
 }
+
+// The same split by model, from the result line's modelUsage (an orchestrated
+// seat's roles each run on their own model); absent in records made before it.
+type UsageByModel map[string]ModelUsage
 
 type UsageCacheCreationTokens *int
 
