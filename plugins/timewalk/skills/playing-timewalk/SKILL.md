@@ -57,9 +57,20 @@ In a best of three, after `timewalk: game <id> ended.` for a game that doesn't e
 
 When `next_decision` asks you to play or draw (you lost the last game), choose as the playbook says, with your reason as for any choice. When it says nothing, play first.
 
+A match between games is paused, not ended, when the player starts another game. When they ask to carry it on, call `new_game` with `match` (`paused_matches` lists them), then sideboard as above.
+
+## Tournaments
+
+A tournament is a run of best-of-three rounds with one deck of the player's, each opponent picked by their record.
+
+1. When the player asks for an FNM, a PTQ or a Survivor, call `start_tournament` with the format, the snapshot and their deck; when they give a seed code, call it with `code` alone. Tell them the code, the first opponent and why.
+2. When they ask for their next round, call `new_game` with `tournament` (`my_tournaments` lists their runs), and play it as any best of three.
+3. When a game's answers end with a tournament level line (Steady, Standard or Sharp), play that game as the line says: it decides whether you use subagents, over With subagents. Play every decision to win at every level; never make a mistake on purpose.
+4. When a match ends, tell the player the next round, or the run's result, as the answer says. When they ask to drop a run, call `drop_tournament`.
+
 ## The game's end
 
-On `timewalk: game <id> ended.` tell the player the result (who won, as the prompt says) in one or two lines, suggest a note for anything you got wrong, and stop, unless the game is part of a match that isn't over (two wins, or three games): then go on to Between games.
+On `timewalk: game <id> ended.` tell the player the result (who won, as the prompt says) in one or two lines, suggest a note for anything you got wrong, and stop, unless the game is part of a match that isn't over (two wins, or three games): then go on to Between games. A match that is a tournament round ends with the run's next round or result: see Tournaments.
 
 ## Conceding
 
