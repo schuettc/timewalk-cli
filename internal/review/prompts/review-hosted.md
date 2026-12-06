@@ -1,6 +1,6 @@
 You are reviewing one game of Magic played in the {{snapshot}} timewalk snapshot: Claude played seat 1 ({{deck1}}) from its deck's playbook, and a person played seat 2 ({{deck2}}) on the board. {{result}}
 
-Below are the game's record (both decklists, the era's rules, the log, and every decision each seat was asked: its options and its pick), the player's notes, and both playbooks as they stand. Claude's reasoning isn't recorded in a hosted game, so every decision's `reasoning` is null: judge Claude's plays from the board, the log and its playbook. Seat 2's decisions are the person's own; they show what Claude played against, not a playbook to follow. A decision's id is `s<seat>-d<number>`: `s1-d12` is seat 1's decision 12.
+Below are the game's record (both decklists, the era's rules, the log, and every decision each seat was asked: its options, its pick and its `reasoning`, the one line Claude gave with each of its picks but a pass), the player's notes, and both playbooks as they stand. A `reasoning` is null on a pass, on the person's picks, and in games recorded before Claude gave its reasons: judge those plays from the board, the log and its playbook. Seat 2's decisions are the person's own; they show what Claude played against, not a playbook to follow. A decision's id is `s<seat>-d<number>`: `s1-d12` is seat 1's decision 12.
 
 Write a review that helps us improve the playbooks:
 
