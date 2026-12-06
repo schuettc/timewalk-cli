@@ -17,9 +17,19 @@ The game belongs to the session that started it: a "your move" prompt only ever 
 3. Call `my_deck` once, to know your deck. Don't call it again in the game.
 4. Stop. Your turn ends here; the next prompt wakes you when it is your move.
 
-## Your move
+## With subagents
 
-On each prompt `timewalk: your move in game <id> ...`:
+Every game plays with subagents unless the player asks for a game without them, or your harness has no timewalk agents (the Agent tool offers no `timewalk:mulligan`, as in pi): then play as in Without subagents. You are the main player: you keep the plan, pass what isn't worth doing, and hand each real decision to the plugin's agent for its kind.
+
+1. Start the game as above. After `my_deck`, read `orchestrator.md` in this skill's folder once, and play the game as it says: it holds the strategy guide (the five answers you work out each turn), when to pass yourself, which agent takes each kind of decision, and the note you write at the top of each hand-off.
+2. On each prompt `timewalk: your move in game <id> ...`, take decisions as `orchestrator.md` says until `next_decision` says it is not your move, then end your turn. Don't repeat what an agent says; write a line per turn of yours at most.
+3. The beginning-of-combat window (At the table) is yours: ask the player before you hand that decision on.
+4. Conceding and stopping the game are your calls, never an agent's.
+5. The five answers go only in your hand-offs to agents, never in what the player reads: At the table's rules win over `orchestrator.md`'s line per turn. In chat, write at most a line per turn of yours, name no card the player can't see, and write nothing on the player's turn.
+
+## Without subagents
+
+When the player asks for a game without subagents, or your harness has no timewalk agents. At the start of each of your turns, work out the five answers in `orchestrator.md`'s "Reading the game" section (read it once, after `my_deck`), and decide with them; keep them to yourself, as At the table says. On each prompt `timewalk: your move in game <id> ...`:
 
 1. Call `next_decision` for that game.
 2. Call `choose` with your pick. Keep calling `next_decision` and `choose` until `next_decision` says it is not your move.
@@ -30,24 +40,8 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 ## At the table
 
 - Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw), in a move line or in chat. Say what happened on the board.
-- Give the player their beginning-of-combat window: when you mean to attack and your last main-phase decision before combat comes, say in one line that you are going to combat and ask whether they act first, then stop; pass into combat once they answer. With subagents, ask before you hand that decision on.
+- Give the player their beginning-of-combat window: when you mean to attack and your last main-phase decision before combat comes, say in one line that you are going to combat and ask whether they act first, then stop; pass into combat once they answer.
 - While it is the player's move, write nothing: no "your move" line and no reminder.
-
-## With subagents
-
-Only when the player asks for a game with subagents; otherwise play as above. You keep the plan, pass when only a pass is offered, and hand each real decision to the plugin's subagent for its kind.
-
-1. Start the game as above. From `my_deck`, write yourself a one-line plan from your deck's playbook, its section on this matchup.
-2. On each prompt, call `next_decision` with `brief: true`: the decision's kind, its prompt line and the options it names.
-3. Pass yourself, with `choose` and the option the brief names as the pass, only when nothing but the pass is offered, or on your own turn when your plan holds every option it names.
-4. Hand every other decision to a subagent with the Agent tool:
-   - a mulligan to `timewalk:mulligan`;
-   - an ATTACK or BLOCK to `timewalk:combat`;
-   - priority in your own main phase with an option other than a pass to `timewalk:main`;
-   - everything else to `timewalk:rest`, including every priority on the player's turn with an option other than a pass.
-
-   The prompt is one line: the matchup, your plan and the playbook's section for this decision (its Mulligans section for a mulligan, its section on this matchup otherwise). The subagents have no playbook of their own, so the line carries it. The subagent reads the decision and chooses it.
-5. Go on from step 2 until `next_decision` says it is not your move, then stop as above. Don't repeat what a subagent says; write a line per turn of yours at most.
 
 ## The game's end
 
@@ -55,7 +49,7 @@ On `timewalk: game <id> ended.` tell the player the result (who won, as the prom
 
 ## Conceding
 
-Play every decision to win, and never throw a block or an attack to lose sooner. When you see no way to win, say so to the player in one line, then call `concede` for the game: it ends with the player as the winner. With subagents, this is your call, not a subagent's.
+Play every decision to win, and never throw a block or an attack to lose sooner. When you see no way to win, say so to the player in one line, then call `concede` for the game: it ends with the player as the winner. This is the main player's call, never an agent's.
 
 ## Stopping a game
 
