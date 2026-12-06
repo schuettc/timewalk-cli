@@ -19,16 +19,17 @@ The game belongs to the session that started it: a "your move" prompt only ever 
 
 ## With subagents
 
-Every game plays with subagents unless the player asks for a game without them. You are the main player: you keep the plan, pass when only a pass is offered, and hand each real decision to the plugin's agent for its kind.
+Every game plays with subagents unless the player asks for a game without them, or your harness has no timewalk agents (the Agent tool offers no `timewalk:mulligan`, as in pi): then play as in Without subagents. You are the main player: you keep the plan, pass what isn't worth doing, and hand each real decision to the plugin's agent for its kind.
 
 1. Start the game as above. After `my_deck`, read `orchestrator.md` in this skill's folder once, and play the game as it says: it holds the strategy guide (the five answers you work out each turn), when to pass yourself, which agent takes each kind of decision, and the note you write at the top of each hand-off.
 2. On each prompt `timewalk: your move in game <id> ...`, take decisions as `orchestrator.md` says until `next_decision` says it is not your move, then end your turn. Don't repeat what an agent says; write a line per turn of yours at most.
 3. The beginning-of-combat window (At the table) is yours: ask the player before you hand that decision on.
 4. Conceding and stopping the game are your calls, never an agent's.
+5. The five answers go only in your hand-offs to agents, never in what the player reads: At the table's rules win over `orchestrator.md`'s line per turn. In chat, write at most a line per turn of yours, name no card the player can't see, and write nothing on the player's turn.
 
 ## Without subagents
 
-Only when the player asks for a game without subagents. At the start of each of your turns, work out the five answers in `orchestrator.md`'s "Reading the game" section (read it once, after `my_deck`), and decide with them. On each prompt `timewalk: your move in game <id> ...`:
+When the player asks for a game without subagents, or your harness has no timewalk agents. At the start of each of your turns, work out the five answers in `orchestrator.md`'s "Reading the game" section (read it once, after `my_deck`), and decide with them; keep them to yourself, as At the table says. On each prompt `timewalk: your move in game <id> ...`:
 
 1. Call `next_decision` for that game.
 2. Call `choose` with your pick. Keep calling `next_decision` and `choose` until `next_decision` says it is not your move.

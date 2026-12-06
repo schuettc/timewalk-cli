@@ -72,7 +72,7 @@ func TestPluginSkills(t *testing.T) {
 	skills := map[string][]string{
 		"playing-timewalk": {
 			"new_game", "next_decision", "choose", "## With subagents", "orchestrator.md", "without subagents",
-			"Reading the game",
+			"Reading the game", "no timewalk agents", "only in your hand-offs",
 		},
 		"contribute-playbook": {
 			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
@@ -130,6 +130,9 @@ func TestPluginSkills(t *testing.T) {
 	readme, err := os.ReadFile("README.md")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(string(readme), "playing-timewalk/orchestrator.md") {
+		t.Error("README's pi setup does not install orchestrator.md beside the playing skill")
 	}
 	if !strings.Contains(string(readme), "## Contribute snapshots and playbooks") {
 		t.Error("README lacks its Contribute snapshots and playbooks section")
