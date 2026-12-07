@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -216,6 +217,70 @@ func TestWatchPromptsWhenTheSeatsDecisionArrives(t *testing.T) {
 		t.Errorf("line = %s\nwant   %s", got, want)
 	}
 	c.send(t, event(3, "MAIN1", 7, false, "")) // the same decision, a new view
+	h.none(t)
+}
+
+// startWatch follows testGame on a fake seat and returns its socket.
+func startWatch(t *testing.T) (*watchHarness, *seatConn) {
+	t.Helper()
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	h := newHarness(func(context.Context) (api.GameAccess, error) {
+		return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
+	}, never, now)
+	h.start()
+	t.Cleanup(h.stop)
+	h.tell()
+	return h, seat.next(t)
+}
+
+// Claude's seat answering a decision gets the next one at once: the move is
+// still Claude's, so only the first is pushed.
+func TestWatchPushesOncePerHandOver(t *testing.T) {
+	h, c := startWatch(t)
+	c.send(t, event(3, "MAIN1", 7, false, ""))
+	if l := h.line(t); l.Report != testGame+".7" {
+		t.Fatalf("line = %+v", l)
+	}
+	c.send(t, event(3, "MAIN1", 8, false, ""))
+	c.send(t, event(3, "COMBAT", 9, false, ""))
+	h.none(t)
+}
+
+// An event with no decision for Claude hands the move back: the next decision is pushed.
+func TestWatchPushesAgainAfterTheMoveWasHandedBack(t *testing.T) {
+	h, c := startWatch(t)
+	c.send(t, event(3, "MAIN1", 7, false, ""))
+	if l := h.line(t); l.Report != testGame+".7" {
+		t.Fatalf("line = %+v", l)
+	}
+	c.send(t, event(3, "MAIN1", -1, false, ""))
+	c.send(t, event(4, "MAIN1", 8, false, ""))
+	if l := h.line(t); l.Report != testGame+".8" {
+		t.Fatalf("line = %+v", l)
+	}
+	h.none(t)
+}
+
+// Once the game is over nothing more is pushed: one end line, and a late
+// event, a decision or the end again, says nothing.
+func TestWatchPushesNothingAfterTheEnd(t *testing.T) {
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	a := access("http://seat.invalid", "mvm1", now.Add(time.Hour))
+	h := newHarness(func(context.Context) (api.GameAccess, error) { return a, nil }, never, now)
+	h.w.ended = map[string]bool{}
+	ctx := context.Background()
+	if err := h.w.handle(ctx, a, []byte(event(9, "CLEANUP", -1, true, "Court"))); !errors.Is(err, errEnded) {
+		t.Fatalf("end: err = %v, want errEnded", err)
+	}
+	if l := h.line(t); l.Report != testGame+".end" {
+		t.Fatalf("line = %+v", l)
+	}
+	for _, e := range []string{event(9, "CLEANUP", 12, false, ""), event(9, "CLEANUP", -1, true, "Court")} {
+		if err := h.w.handle(ctx, a, []byte(e)); !errors.Is(err, errEnded) {
+			t.Errorf("after the end: err = %v, want errEnded", err)
+		}
+	}
 	h.none(t)
 }
 
@@ -454,10 +519,11 @@ func TestWatchSaysWhenTheGameMovesToAnotherSession(t *testing.T) {
 	if l := h.line(t); l.Report != testGame+".4" {
 		t.Fatalf("line = %+v", l)
 	}
+	conn.send(t, event(2, "MAIN1", -1, false, "")) // the move goes back to the player
 	mu.Lock()
 	moved = true
 	mu.Unlock()
-	conn.send(t, event(2, "MAIN1", 5, false, ""))
+	conn.send(t, event(3, "MAIN1", 5, false, ""))
 	got := asJSON(t, h.line(t))
 	want := `{"text":"timewalk: game ` + testGame + ` moved to another session: stop playing it.","report":"` + testGame + `.moved"}`
 	if got != want {
