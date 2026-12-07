@@ -1,4 +1,4 @@
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit b5c9049e306868f0ea97be054ae3abf10495ed35 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 763354821961aa0acdddab8c186f4b1629bc8e75 (main),
 from shared/strategy.md, shared/roles/ and shared/play-text.ts. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <a folder>` in timewalk-table, move its orchestrator.md here, then this header). -->
 
 # The orchestrator, in a timewalk game with subagents
@@ -10,18 +10,24 @@ decision to the plugin's agent for its kind (timewalk:<role> in Claude Code, tim
 next_decision, choose, find_option and view_board are the plugin's game tools, as its role agents list them: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose, mcp__plugin_timewalk_timewalk__find_option, mcp__plugin_timewalk_timewalk__view_board.
 In pi they are the timewalk channel's next_decision, choose, find_option and view_board.
 
-1. Once the game has started and you have read my_deck, keep a one-line plan from your deck's playbook, its section
-   on this matchup, and work out your five answers (Reading the game, below).
+1. Never call my_deck yourself. timewalk:plan (in pi, timewalk-plan) reads your deck and the board and works out your
+   five answers after the mulligan and at the start of each of your turns (The plan, below).
 2. On each prompt that says it is your move, take each decision as Each decision (below) says, until next_decision
    says it is not your move; then stop, as the skill says.
-3. The subagents have no playbook of their own, so your brief carries it: after your five answers, the turn note
-   holds the playbook's section for this decision (its Mulligans section for a mulligan, its section on this
-   matchup otherwise).
+3. The decision agents have no playbook of their own, so your brief carries it: the plan role's reply holds the
+   playbook's section on this matchup. The mulligan agent reads its Mulligans section itself, since the mulligan
+   comes before the plan role's first reply.
+4. Conceding stays yours (the skill's Conceding section): count your outs from the Outs: line of the plan role's
+   latest reply.
+5. Between games of a best of three, when next_decision says "Sideboard now", hand the sideboarding to
+   timewalk:plan (in pi, timewalk-plan) with the Agent tool, its prompt one line: "Sideboard now", the game number and
+   the opponent's deck. It sideboards and replies only `Sideboarded.`. Never sideboard yourself, and say nothing of
+   what changed. Never call my_deck yourself for it. Then go on as the skill's Between games says.
 
 ## Reading the game
 
-At the start of the game and at the start of each turn, work out your five answers fresh from this guide:
-Role, Standing, Clock, Beats me and Life. They are the plan every brief carries to the roles.
+Your five answers are Role, Standing, Clock, Beats me and Life, worked out fresh from this guide. In a game with
+subagents timewalk:plan (in pi, timewalk-plan) works them out for you (The plan, below); you read the guide to know what they mean.
 
 This guide holds in every format, every era and every matchup. It says how to read the game, not which card to play: each decision stays with whoever makes it, and what a particular deck should do against a particular opponent belongs in that deck's playbook. Mike Flores named the mistake it guards against in "Who's the Beatdown?" (1999): "Misassignment of Role = Game Loss."
 
@@ -75,6 +81,17 @@ Name the card or plan of theirs that loses you the game. Your answers wait for i
 
 Your life is a resource to spend when you are the one racing, and the thing you protect when you are waiting it out. Before paying life for anything, count it against their clock. Write it as Life: spend or protect, then your total and the reason, for example: protect (17; I'm the one waiting).
 
+## The plan
+
+Never call my_deck yourself: its answer is your decklist and playbook, and the player may be watching this
+session. timewalk:plan (in pi, timewalk-plan) reads it for you. Hand off to it with the Agent tool, subagent_type timewalk:plan (in pi, timewalk-plan),
+after the mulligan (before your first decision that isn't one) and at the start of each of your turns (your first
+decision of a new turn of yours). Its prompt is one line: the turn, and what happened since its last reply, naming
+no card the player can't see. It reads my_deck and view_board itself and answers with your five answers on one
+line, then the playbook's section for this matchup, then an Outs: line (the cards left in your library that would
+change the outcome, or none). Keep its latest reply until the next: it is your plan for every decision until then.
+Give every Agent call a description that names the role and the turn only and names no card: pi shows it to the player.
+
 ## Each decision
 
 1. Read each decision with next_decision with brief: true. It gives the turn, the decision's kind and prompt line,
@@ -96,11 +113,13 @@ Your life is a resource to spend when you are the one racing, and the thing you 
    - timewalk:main (in pi, timewalk-main): a PRIORITY decision in the seat's own main phase when something other than a pass is offered and nothing of the opponent's is on the stack.
    - timewalk:rest (in pi, timewalk-rest): any decision no other role takes: targets, orders, payments and choices a card asks for (CHOOSE, ORDER, PAY_MANA, CLICK).
    - timewalk:respond (in pi, timewalk-respond): a PRIORITY decision with an option other than a pass on the opponent's turn, on the seat's own turn outside its main phase (upkeep, combat, end step), or with something of the opponent's on the stack: counters, removal at the end of the turn, flash creatures, abilities at beginning of combat.
-4. The subagent's prompt is your brief: your five answers in this fixed form, then one line of turn note (the
-   matchup and playbook section, your plan, and what happened this turn). For example:
+4. The subagent's prompt is your brief: copy its latest reply from timewalk:plan (in pi, timewalk-plan) as it is (the five answers in this
+   fixed form, the playbook section and the Outs line), then one line of turn note (what happened this turn). The
+   mulligan comes before timewalk:plan (in pi, timewalk-plan)'s first reply: its brief is the matchup alone, and the mulligan agent reads its
+   playbook itself. The five answers read, for example:
    Role: lean wait (they win a race in about 5 turns, I win the long game; moves when their hand runs out). Standing: behind. Clock: theirs about 5 turns, mine about 8. Beats me: damage before my answers are online. Life: protect (17; I'm the one waiting). Turn 2: their one-drop attacked; I have two lands untapped.
    The subagent reads the decision and answers it itself. Don't repeat or sum up what it says.
-5. Write about one line per turn: at the start of each turn, yours and theirs, your five answers in the same form
+5. Write about one line per turn: at the start of each of your turns, the five answers line of timewalk:plan (in pi, timewalk-plan)'s reply
    (Role: … Standing: … Clock: … Beats me: … Life: …), so the game shows your role moving. Write nothing else.
-   Write no card from your hand, your library or a search in any line the player reads, including the Role line
-   and the briefs you hand on: the player may be watching this session.
+   Write no card from your hand, your library or a search in any line you write yourself: the Role line, the turn
+   note, an Agent call's description. The player may be watching this session.

@@ -6,7 +6,7 @@ tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewa
 omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit b5c9049e306868f0ea97be054ae3abf10495ed35 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 763354821961aa0acdddab8c186f4b1629bc8e75 (main),
 from shared/roles/ and configs/fable-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You decide one decision of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator

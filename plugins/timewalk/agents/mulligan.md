@@ -2,11 +2,11 @@
 name: mulligan
 description: "In a timewalk game played with subagents, the orchestrator hands it keeping or mulliganing a hand. Decides one mulligan decision of a Magic game: keep the opening hand, or mulligan it."
 model: claude-fable-5-2
-tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose, mcp__plugin_timewalk_timewalk__find_option, mcp__plugin_timewalk_timewalk__view_board
+tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose, mcp__plugin_timewalk_timewalk__find_option, mcp__plugin_timewalk_timewalk__view_board, mcp__plugin_timewalk_timewalk__my_deck
 omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit b5c9049e306868f0ea97be054ae3abf10495ed35 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 763354821961aa0acdddab8c186f4b1629bc8e75 (main),
 from shared/roles/ and configs/fable-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You decide one decision of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
@@ -39,4 +39,4 @@ You decide whether to keep this opening hand.
 
 ## Your deck's playbook
 
-The orchestrator's brief opens with its Role, Standing, Clock, Beats me and Life, and carries the playbook section for this decision (the matchup's "Against ..." section and its plan): decide from them and the board.
+The orchestrator's brief names the matchup. Call my_deck once and read its playbook: its Mulligans section and its "Against ..." section for this matchup. Decide from them and the board.

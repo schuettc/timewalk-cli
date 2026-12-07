@@ -41,6 +41,10 @@ const channelInstructions = "timewalk's game tools (new_game, next_decision, cho
 	"next_decision for the game the event names, then choose. On a game's end, tell the player. On a move to " +
 	"another session, stop playing that game."
 
+// reportNotification is channels.tools' report to its servers; its activity
+// event says whether the pi session is working.
+const reportNotification = "notifications/channels/report"
+
 // channelStdin is what `timewalk channel` reads; tests swap it.
 var channelStdin io.Reader = os.Stdin
 
@@ -96,6 +100,9 @@ type channelServer struct {
 	// playing, under pi, is Claude's next_decision and choose calls in
 	// flight, which the watcher reads.
 	playing *gameCalls
+	// activity, under pi, is whether the session is working, from
+	// channels.tools' activity report, which the watcher reads.
+	activity *sessionActivity
 
 	mu sync.Mutex
 
@@ -113,9 +120,11 @@ func newChannelServer(in io.Reader, out io.Writer, s session.Session, logf func(
 	case !s.Claude:
 		c.wake = make(chan struct{}, 1)
 		c.playing = &gameCalls{n: map[string]int{}}
+		c.activity = newSessionActivity()
 		c.watcher = func(emit func(watchLine)) *watcher {
 			w := liveWatcher(emit, os.Stderr, s.ID, c.wake)
 			w.busy = c.playing.busy
+			w.activity = c.activity
 			return w
 		}
 	case s.ID != "":
@@ -337,8 +346,16 @@ func (s *channelServer) serve(ctx context.Context) error {
 			s.write(map[string]any{"id": m.ID, "result": map[string]any{}})
 		case request && m.Method != "":
 			s.write(map[string]any{"id": m.ID, "error": map[string]any{"code": -32601, "message": "method not found: " + m.Method}})
+		case m.Method == reportNotification && s.activity != nil:
+			var r struct {
+				Event   string `json:"event"`
+				Working *bool  `json:"working"`
+			}
+			if json.Unmarshal(m.Params, &r) == nil && r.Event == "activity" && r.Working != nil {
+				s.activity.set(*r.Working)
+			}
 		}
-		// notifications (notifications/initialized, ...) and answers need nothing
+		// other notifications (notifications/initialized, ...) and answers need nothing
 	}
 	cancel()
 	stopWatching()
