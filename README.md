@@ -53,9 +53,10 @@ Set me up to play timewalk from pi. Do each step in order and tell me what you d
 1. If `command -v timewalk` finds nothing, install it: `curl -fsSL https://get.timewalk.gg | sh`. Otherwise run `timewalk update`. Then `timewalk version` must be 0.3.0 or later; if it isn't, stop and tell me the release isn't out yet.
 2. Run `timewalk status`. If it says I'm not signed in, run `timewalk login` and wait for me to finish in the browser.
 3. In ~/.pi/agent/channels.json, add under "channelServers" the entry "timewalk": {"command": "timewalk", "args": ["channel"]}, keeping every existing entry (create the file as {"channelServers": {...}} if it is missing). Show me the diff before you write it.
-4. If ~/.config/mcp/mcp.json has a "timewalk" entry under "mcpServers" (the old connector), remove it, keeping every other entry, and show me the diff before you write. The channel carries the game's tools now.
+4. If ~/.config/mcp/mcp.json or ~/.pi/agent/mcp-adapter.json has a "timewalk" entry under "mcpServers" (the old connector), remove it from each, keeping every other entry, and show me the diff before you write. The channel carries the game's tools now.
 5. Install the playing skill: fetch https://raw.githubusercontent.com/schuettc/timewalk-cli/main/plugins/timewalk/skills/playing-timewalk/SKILL.md (with `gh api repos/schuettc/timewalk-cli/contents/plugins/timewalk/skills/playing-timewalk/SKILL.md -H 'Accept: application/vnd.github.raw'` if the plain fetch is refused) into ~/.pi/agent/skills/playing-timewalk/SKILL.md, replacing an older copy. Fetch plugins/timewalk/skills/playing-timewalk/orchestrator.md the same way into ~/.pi/agent/skills/playing-timewalk/orchestrator.md: the skill reads its strategy guide.
-6. Tell me to run /reload (or restart pi).
+6. Install the subagents the skill hands decisions to: fetch each of plugins/timewalk/pi-agents/timewalk-combat.md, timewalk-main.md, timewalk-mulligan.md, timewalk-respond.md and timewalk-rest.md the same way into ~/.pi/agent/agents/ under the same name, replacing older copies.
+7. Tell me to run /reload (or restart pi).
 ```
 
 Then ask pi for a game of timewalk. Every pi session runs the channel, and the game belongs to the session that starts it: only that session gets its moves, and another session takes it over only when you ask it to (it calls `take_game`).
