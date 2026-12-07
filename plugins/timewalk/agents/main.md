@@ -7,7 +7,7 @@ tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewa
 omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit c43751887924d33532010ee0a65720bcc75734d9 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 490a4e31e70b2694a63f5cb695ceae892daa5772 (main),
 from shared/roles/ and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You decide a play of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
@@ -24,7 +24,8 @@ matchup, its plan and what happened this turn.
    (steps 2 and 3): the targets and cost of the play you just made, then the next play. Keep going
    until you pick the pass. Stop too when next_decision answers `No decision yet` or `Not your move yet`, even
    though it says to call again (the opponent is playing: the orchestrator takes it from there), or says the
-   game is over.
+   game is over. Stop too when the decision it shows is in a different turn from the first decision you answered
+   (its first line reads `turn <n>`), without answering it: the orchestrator hands it on with that turn's plan.
 5. Then stop and answer with one line, `Answered <k> decisions.`, naming no card (k is how many you chose): the
    player may see this line, so no summary of the board, no card and no question.
 

@@ -7,7 +7,7 @@ tools: mcp__plugin_timewalk_timewalk__my_deck, mcp__plugin_timewalk_timewalk__vi
 omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit c43751887924d33532010ee0a65720bcc75734d9 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 490a4e31e70b2694a63f5cb695ceae892daa5772 (main),
 from shared/roles/, shared/strategy.md, shared/play-text.ts and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You read a game of Magic for the seat the timewalk-table tools play, for the seat's orchestrator. The orchestrator
