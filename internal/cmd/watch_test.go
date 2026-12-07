@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -280,6 +281,43 @@ func TestWatchPushesNothingAfterTheEnd(t *testing.T) {
 		if err := h.w.handle(ctx, a, []byte(e)); !errors.Is(err, errEnded) {
 			t.Errorf("after the end: err = %v, want errEnded", err)
 		}
+	}
+	h.none(t)
+}
+
+// A decision that arrives while Claude's next_decision or choose call for the
+// game is in flight is Claude's already: that call returns it. Once the call
+// is back, the next hand-over is told as usual.
+func TestWatchPushesNothingWhileAGameCallIsInFlight(t *testing.T) {
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	a := access("http://seat.invalid", "mvm1", now.Add(time.Hour))
+	h := newHarness(func(context.Context) (api.GameAccess, error) { return a, nil }, never, now)
+	var inFlight atomic.Bool
+	h.w.busy = func(game string) bool { return game == testGame && inFlight.Load() }
+	ctx := context.Background()
+	send := func(e string) {
+		t.Helper()
+		if err := h.w.handle(ctx, a, []byte(e)); err != nil {
+			t.Fatalf("handle: %v", err)
+		}
+	}
+
+	inFlight.Store(true)
+	send(event(3, "MAIN1", -1, false, "")) // the player's quick exchange
+	send(event(3, "MAIN1", 7, false, ""))  // taken by the running next_decision
+	h.none(t)
+	if !h.w.holds[testGame] {
+		t.Error("a decision during the call left the move with the player, want Claude holding it")
+	}
+	send(event(3, "MAIN1", -1, false, "")) // a sampling tick between answer and ask
+	send(event(3, "MAIN1", 8, false, ""))
+	h.none(t)
+
+	inFlight.Store(false)
+	send(event(3, "MAIN1", -1, false, ""))
+	send(event(4, "MAIN1", 9, false, ""))
+	if l := h.line(t); l.Report != testGame+".9" {
+		t.Fatalf("line = %+v", l)
 	}
 	h.none(t)
 }

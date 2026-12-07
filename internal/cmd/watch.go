@@ -104,6 +104,9 @@ type watcher struct {
 	livePath string
 	info     func(context.Context, api.GameAccess) (gameInfo, error)
 	infos    map[string]gameInfo
+	// busy, when set, is whether a next_decision or choose call for the game
+	// is in flight: a decision seen meanwhile is the one that call takes.
+	busy func(game string) bool
 
 	// holds is the games where Claude holds the move, told "your move" once
 	// for it; pushed the last decision told per game; reopened the games
@@ -317,6 +320,14 @@ func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) err
 	// move stays Claude's: only an event with no decision hands it back.
 	if e.Decision == nil {
 		w.holds[game] = false
+		return nil
+	}
+	// Claude's running next_decision or choose call takes this decision:
+	// Claude has it, and a push would come after the turn, stale.
+	if w.busy != nil && w.busy(game) {
+		w.holds[game] = true
+		w.pushed[game] = e.Decision.ID
+		w.reopened[game] = false
 		return nil
 	}
 	// The move may have gone to the player and back while the socket was
