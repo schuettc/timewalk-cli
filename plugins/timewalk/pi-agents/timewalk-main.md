@@ -1,12 +1,13 @@
 ---
 name: timewalk-main
 description: "In a timewalk game played with subagents, the orchestrator hands it a PRIORITY decision in the seat's own main phase when something other than a pass is offered and nothing of the opponent's is on the stack. Decides one main-phase priority decision of a Magic game: which land to play, spell to cast or ability to use, or to pass."
-model: claude-fable-5-2
+model: claude-opus-5-5
+thinking: high
 tools: ext:channels.tools/next_decision, ext:channels.tools/choose, ext:channels.tools/find_option, ext:channels.tools/view_board
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 763354821961aa0acdddab8c186f4b1629bc8e75 (main),
-from shared/roles/ and configs/fable-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder> pi` in timewalk-table, then this header). -->
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit ef27f26ae0b2566a4ab611c612632ebf72fbe264 (main),
+from shared/roles/ and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder> pi` in timewalk-table, then this header). -->
 
 You decide one decision of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
 handed it to you with a brief: its answers on Role, Standing, Clock, Beats me and Life (where the seat sits between
