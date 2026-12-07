@@ -93,6 +93,9 @@ type channelServer struct {
 	// connects for the same signals; "" listens on nothing.
 	socket  string
 	signals *signalSocket
+	// playing, under pi, is Claude's next_decision and choose calls in
+	// flight, which the watcher reads.
+	playing *gameCalls
 
 	mu sync.Mutex
 
@@ -109,7 +112,12 @@ func newChannelServer(in io.Reader, out io.Writer, s session.Session, logf func(
 	switch {
 	case !s.Claude:
 		c.wake = make(chan struct{}, 1)
-		c.watcher = func(emit func(watchLine)) *watcher { return liveWatcher(emit, os.Stderr, s.ID, c.wake) }
+		c.playing = &gameCalls{n: map[string]int{}}
+		c.watcher = func(emit func(watchLine)) *watcher {
+			w := liveWatcher(emit, os.Stderr, s.ID, c.wake)
+			w.busy = c.playing.busy
+			return w
+		}
 	case s.ID != "":
 		c.socket = signalPath(authConfig().Dir, s.ID)
 	}
@@ -146,6 +154,9 @@ func (s *channelServer) callTool(ctx context.Context, raw json.RawMessage) map[s
 	if s.api == nil {
 		return map[string]any{"error": map[string]any{"code": -32602, "message": "unknown tool: " + p.Name}}
 	}
+	if s.playing != nil && (p.Name == "next_decision" || p.Name == "choose") {
+		defer s.playing.begin(gameArg(p.Arguments))()
+	}
 	res, err := s.api.Call(ctx, &p)
 	r, refused := api.IsRefused(err)
 	if (refused && r.Status == 0) || (err == nil && api.NotOffered(p.Name, res)) {
@@ -164,6 +175,44 @@ func (s *channelServer) callTool(ctx context.Context, raw json.RawMessage) map[s
 		s.signal()
 	}
 	return map[string]any{"result": res}
+}
+
+// gameCalls counts the game calls in flight per game; "" is a call that
+// names no game, which is for the session's live game.
+type gameCalls struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+// begin counts one call for game in flight, until the func it answers is called.
+func (g *gameCalls) begin(game string) func() {
+	g.mu.Lock()
+	g.n[game]++
+	g.mu.Unlock()
+	return func() {
+		g.mu.Lock()
+		g.n[game]--
+		g.mu.Unlock()
+	}
+}
+
+// busy is whether a call for game is in flight. The watcher follows only the
+// session's live game, so a call naming no game is for it too.
+func (g *gameCalls) busy(game string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.n[game] > 0 || g.n[""] > 0
+}
+
+// gameArg is a call's game argument, "" when it names none.
+func gameArg(args any) string {
+	var a struct {
+		Game string `json:"game"`
+	}
+	if data, err := json.Marshal(args); err == nil {
+		_ = json.Unmarshal(data, &a)
+	}
+	return a.Game
 }
 
 type rpcMessage struct {

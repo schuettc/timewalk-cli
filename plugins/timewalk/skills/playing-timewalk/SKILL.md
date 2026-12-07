@@ -20,7 +20,7 @@ The game belongs to the session that started it: a "your move" prompt only ever 
 
 ## With subagents
 
-Every game plays with subagents unless the player asks for a game without them, or your harness has no timewalk agents (the Agent tool offers no `timewalk:mulligan`, as in pi): then play as in Without subagents. You are the main player: you keep the plan, pass what isn't worth doing, and hand each real decision to the plugin's agent for its kind.
+Every game plays with subagents unless the player asks for a game without them, or your harness has no timewalk agents (Claude Code offers no `timewalk:<role>` agent, such as `timewalk:mulligan`; pi no `timewalk-<role>` agent, such as `timewalk-mulligan`): then play as in Without subagents. You are the main player: you keep the plan, pass what isn't worth doing, and hand each real decision to the plugin's agent for its kind (`timewalk:<role>` in Claude Code, `timewalk-<role>` in pi).
 
 1. Start the game as above. After `my_deck`, read `orchestrator.md` in this skill's folder once, and play the game as it says: it holds the strategy guide (the five answers you work out each turn), when to pass yourself, which agent takes each kind of decision, and the note you write at the top of each hand-off.
 2. On each prompt `timewalk: your move in game <id> ...`, take decisions as `orchestrator.md` says until `next_decision` says it is not your move, then end your turn. Don't repeat what an agent says; write a line per turn of yours at most.
@@ -40,7 +40,7 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 
 ## At the table
 
-- Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw), in a move line or in chat. Say what happened on the board.
+- Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw) in any line the player reads: a move line, chat, or the Role line you write each turn. Say what happened on the board.
 - Bluff only through your play (my_deck's play rules say when): what you say in chat stays true.
 - Give the player their beginning-of-combat window: when you mean to attack and your last main-phase decision before combat comes, say in one line that you are going to combat and ask whether they act first, then stop; pass into combat once they answer.
 - While it is the player's move, write nothing: no "your move" line and no reminder.

@@ -104,10 +104,30 @@ type watcher struct {
 	livePath string
 	info     func(context.Context, api.GameAccess) (gameInfo, error)
 	infos    map[string]gameInfo
+	// busy, when set, is whether a next_decision or choose call for the game
+	// is in flight: a decision seen meanwhile is the one that call takes.
+	busy func(game string) bool
 
-	// told is the last decision prompted per game, ended the games whose end was told.
-	told  map[string]int
-	ended map[string]bool
+	// holds is the games where Claude holds the move, told "your move" once
+	// for it; pushed the last decision told per game; reopened the games
+	// whose socket opened again and has sent no decision since; ended the
+	// games whose end was told.
+	holds    map[string]bool
+	pushed   map[string]int
+	reopened map[string]bool
+	ended    map[string]bool
+}
+
+// keep makes the watcher's per-game maps.
+func (w *watcher) keep() {
+	if w.holds == nil {
+		w.holds = map[string]bool{}
+		w.pushed = map[string]int{}
+		w.reopened = map[string]bool{}
+	}
+	if w.ended == nil {
+		w.ended = map[string]bool{}
+	}
 }
 
 var (
@@ -124,12 +144,6 @@ var (
 // waits again, until ctx is done or watch must stop. It asks the API nothing
 // while it waits.
 func (w *watcher) run(ctx context.Context) error {
-	if w.told == nil {
-		w.told = map[string]int{}
-	}
-	if w.ended == nil {
-		w.ended = map[string]bool{}
-	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -235,6 +249,8 @@ func (w *watcher) follow(ctx context.Context, a api.GameAccess) (dialed bool, er
 	if err != nil {
 		return false, err
 	}
+	w.keep()
+	w.reopened[a.GameId] = true
 	return true, w.hold(ctx, a, conn)
 }
 
@@ -280,10 +296,15 @@ func (w *watcher) hold(ctx context.Context, a api.GameAccess, conn eventConn) er
 	}
 }
 
-// handle prints what one event says, if anything: errEnded once the game
-// ended, errMoved when the game is no longer this session's.
+// handle prints what one event says, if anything: "your move" once per
+// hand-over to Claude's seat, errEnded once the game ended, errMoved when the
+// game is no longer this session's.
 func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) error {
 	game := a.GameId
+	w.keep()
+	if w.ended[game] {
+		return errEnded
+	}
 	var e seatEvent
 	if err := json.Unmarshal(data, &e); err != nil {
 		w.logf("timewalk watch: game %s sent %.200s: %v", game, data, err)
@@ -291,16 +312,34 @@ func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) err
 	}
 	w.keepLive(ctx, a, e)
 	if e.View.GameOver {
-		if !w.ended[game] {
-			w.ended[game] = true
-			w.emit(watchLine{Text: endText(game, e), Report: game + ".end"})
-		}
+		w.ended[game] = true
+		w.emit(watchLine{Text: endText(game, e), Report: game + ".end"})
 		return errEnded
 	}
+	// Claude's seat answering one decision gets the next at once while the
+	// move stays Claude's: only an event with no decision hands it back.
 	if e.Decision == nil {
+		w.holds[game] = false
 		return nil
 	}
-	if last, ok := w.told[game]; ok && last == e.Decision.ID {
+	// Claude's running next_decision or choose call takes this decision:
+	// Claude has it, and a push would come after the turn, stale.
+	if w.busy != nil && w.busy(game) {
+		w.holds[game] = true
+		w.pushed[game] = e.Decision.ID
+		w.reopened[game] = false
+		return nil
+	}
+	// The move may have gone to the player and back while the socket was
+	// down: the first decision on a reopened socket is told unless it is the
+	// one already told (re-sent after a renewal).
+	if w.reopened[game] {
+		w.reopened[game] = false
+		if last, ok := w.pushed[game]; ok && last == e.Decision.ID {
+			w.holds[game] = true
+			return nil
+		}
+	} else if w.holds[game] {
 		return nil
 	}
 	// The socket's access was checked when it opened; another session may
@@ -311,7 +350,8 @@ func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) err
 	case err != nil:
 		return err
 	}
-	w.told[game] = e.Decision.ID
+	w.holds[game] = true
+	w.pushed[game] = e.Decision.ID
 	w.emit(watchLine{
 		Text:   fmt.Sprintf("timewalk: your move in game %s (%s). Call next_decision for game %s, then choose.", game, where(e), game),
 		Report: fmt.Sprintf("%s.%d", game, e.Decision.ID),

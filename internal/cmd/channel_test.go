@@ -365,6 +365,67 @@ func TestChannelSignalsItsWatcherAfterASuccessfulCallOnly(t *testing.T) {
 	}
 }
 
+// heldAPI answers each call once the test releases it.
+type heldAPI struct {
+	started chan string
+	release chan struct{}
+}
+
+func (a heldAPI) ListTools(context.Context) ([]*mcp.Tool, error) { return nil, nil }
+
+func (a heldAPI) Call(_ context.Context, p *mcp.CallToolParams) (*mcp.CallToolResult, error) {
+	a.started <- p.Name
+	<-a.release
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ok"}}}, nil
+}
+
+// The pi watcher hears which game Claude's next_decision and choose calls are
+// for while they are in flight; a call with no game is for the session's
+// live game, the one the watcher follows.
+func TestChannelTellsItsWatcherOfGameCallsInFlight(t *testing.T) {
+	newGameAPI(t)
+	held := heldAPI{started: make(chan string, 4), release: make(chan struct{})}
+	var c *channelServer
+	h := startServer(t, func(in io.Reader, out io.Writer) *channelServer {
+		c = newChannelServer(in, out, session.Session{ID: "pi-1"}, func(string, ...any) {})
+		c.api = held
+		return c
+	})
+	w := c.watcher(func(watchLine) {})
+	if w.busy == nil {
+		t.Fatal("the pi watcher hears no game calls")
+	}
+	c.watcher = nil
+	h.initialize(t)
+
+	for _, tc := range []struct{ call, args, game, other string }{
+		{"next_decision", `{"game":"` + testGame + `","wait_seconds":20}`, testGame, "20261127T0900Z-000000"},
+		{"choose", `{"options":[1],"reason":"attack"}`, testGame, ""},
+	} {
+		h.send(t, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"`+tc.call+`","arguments":`+tc.args+`}}`)
+		<-held.started
+		if !w.busy(tc.game) {
+			t.Errorf("%s in flight: busy(%s) = false", tc.call, tc.game)
+		}
+		if tc.other != "" && w.busy(tc.other) {
+			t.Errorf("%s for %s in flight: busy(%s) = true", tc.call, tc.game, tc.other)
+		}
+		held.release <- struct{}{}
+		h.next(t)
+		if w.busy(tc.game) {
+			t.Errorf("%s returned: busy(%s) still true", tc.call, tc.game)
+		}
+	}
+
+	h.send(t, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"find_option","arguments":{"text":"Bolt"}}}`)
+	<-held.started
+	if w.busy(testGame) {
+		t.Error("find_option in flight: busy, want only next_decision and choose")
+	}
+	held.release <- struct{}{}
+	h.next(t)
+}
+
 // shortConfigDir points ~/.timewalk at a short temporary directory, so its
 // sockets fit macOS's 104-byte limit.
 func shortConfigDir(t *testing.T) string {
