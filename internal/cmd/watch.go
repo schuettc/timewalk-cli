@@ -106,9 +106,25 @@ type watcher struct {
 	infos    map[string]gameInfo
 
 	// holds is the games where Claude holds the move, told "your move" once
-	// for it; ended the games whose end was told.
-	holds map[string]bool
-	ended map[string]bool
+	// for it; pushed the last decision told per game; reopened the games
+	// whose socket opened again and has sent no decision since; ended the
+	// games whose end was told.
+	holds    map[string]bool
+	pushed   map[string]int
+	reopened map[string]bool
+	ended    map[string]bool
+}
+
+// keep makes the watcher's per-game maps.
+func (w *watcher) keep() {
+	if w.holds == nil {
+		w.holds = map[string]bool{}
+		w.pushed = map[string]int{}
+		w.reopened = map[string]bool{}
+	}
+	if w.ended == nil {
+		w.ended = map[string]bool{}
+	}
 }
 
 var (
@@ -230,6 +246,8 @@ func (w *watcher) follow(ctx context.Context, a api.GameAccess) (dialed bool, er
 	if err != nil {
 		return false, err
 	}
+	w.keep()
+	w.reopened[a.GameId] = true
 	return true, w.hold(ctx, a, conn)
 }
 
@@ -280,12 +298,7 @@ func (w *watcher) hold(ctx context.Context, a api.GameAccess, conn eventConn) er
 // game is no longer this session's.
 func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) error {
 	game := a.GameId
-	if w.holds == nil {
-		w.holds = map[string]bool{}
-	}
-	if w.ended == nil {
-		w.ended = map[string]bool{}
-	}
+	w.keep()
 	if w.ended[game] {
 		return errEnded
 	}
@@ -306,7 +319,16 @@ func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) err
 		w.holds[game] = false
 		return nil
 	}
-	if w.holds[game] {
+	// The move may have gone to the player and back while the socket was
+	// down: the first decision on a reopened socket is told unless it is the
+	// one already told (re-sent after a renewal).
+	if w.reopened[game] {
+		w.reopened[game] = false
+		if last, ok := w.pushed[game]; ok && last == e.Decision.ID {
+			w.holds[game] = true
+			return nil
+		}
+	} else if w.holds[game] {
 		return nil
 	}
 	// The socket's access was checked when it opened; another session may
@@ -318,6 +340,7 @@ func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) err
 		return err
 	}
 	w.holds[game] = true
+	w.pushed[game] = e.Decision.ID
 	w.emit(watchLine{
 		Text:   fmt.Sprintf("timewalk: your move in game %s (%s). Call next_decision for game %s, then choose.", game, where(e), game),
 		Report: fmt.Sprintf("%s.%d", game, e.Decision.ID),

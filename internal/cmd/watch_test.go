@@ -395,6 +395,59 @@ func TestWatchRenewsAccessBeforeItRunsOut(t *testing.T) {
 	h.none(t)
 }
 
+// After the socket is opened again, the first decision is pushed unless it is
+// the one already pushed: the move may have gone to the player and back while
+// the socket was down.
+func TestWatchPushesANewDecisionAfterReconnecting(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		again int
+		want  string // the Report pushed on reconnect; "" is none
+	}{
+		{"the same decision re-sent", 4, ""},
+		{"a new decision", 6, testGame + ".6"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seat := newFakeSeat(t)
+			now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+			h := newHarness(func(context.Context) (api.GameAccess, error) {
+				return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
+			}, nil, now)
+			renew := make(chan time.Time, 1)
+			var mu sync.Mutex
+			calls := 0
+			h.w.after = func(time.Duration) <-chan time.Time {
+				mu.Lock()
+				defer mu.Unlock()
+				calls++
+				if calls == 1 {
+					return renew
+				}
+				return nil
+			}
+			h.start()
+			defer h.stop()
+			h.tell()
+
+			first := seat.next(t)
+			first.send(t, event(2, "MAIN1", 4, false, ""))
+			if l := h.line(t); l.Report != testGame+".4" {
+				t.Fatalf("line = %+v", l)
+			}
+			renew <- time.Time{}
+			second := seat.next(t)
+			second.send(t, event(3, "MAIN1", tc.again, false, ""))
+			if tc.want != "" {
+				if l := h.line(t); l.Report != tc.want {
+					t.Fatalf("line = %+v, want %s", l, tc.want)
+				}
+			}
+			second.send(t, event(3, "MAIN1", tc.again+1, false, "")) // Claude still holds the move
+			h.none(t)
+		})
+	}
+}
+
 // Signed out, the watch logs it and waits: the next signal comes from a game
 // call that succeeded, signed in.
 func TestWatchWaitsWhenNotSignedIn(t *testing.T) {
