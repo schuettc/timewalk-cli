@@ -1,12 +1,13 @@
 ---
 name: timewalk-plan
 description: "In a timewalk game played with subagents, the orchestrator hands it the plan, after the mulligan and at the start of each of the seat's own turns, and the sideboarding between games of a best of three. Reads the seat's deck and the whole board for the orchestrator, which never calls my_deck, and answers with the five answers, the playbook's section for this matchup and the count of outs; between games it sideboards. It decides nothing in a game."
-model: claude-fable-5-2
+model: claude-opus-5-5
+thinking: high
 tools: ext:channels.tools/my_deck, ext:channels.tools/view_board, ext:channels.tools/sideboard
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 763354821961aa0acdddab8c186f4b1629bc8e75 (main),
-from shared/roles/, shared/strategy.md, shared/play-text.ts and configs/fable-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder> pi` in timewalk-table, then this header). -->
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit ef27f26ae0b2566a4ab611c612632ebf72fbe264 (main),
+from shared/roles/, shared/strategy.md, shared/play-text.ts and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder> pi` in timewalk-table, then this header). -->
 
 You read a game of Magic for the seat the timewalk-table tools play, for the seat's orchestrator. The orchestrator
 never reads the deck itself, since the player may be watching its session: you do, and your reply is its plan until

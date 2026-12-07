@@ -184,8 +184,8 @@ func TestPluginAgents(t *testing.T) {
 		}
 		if !strings.HasPrefix(rest, "\n<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit ") ||
 			!strings.Contains(rest, "timewalk-table is the source: change it there first, copy it here again with this header's commit updated") ||
-			!strings.Contains(rest, "configs/fable-all.json") {
-			t.Errorf("%s.md: no source header naming configs/fable-all.json right after the frontmatter", role)
+			!strings.Contains(rest, "configs/opus-all.json") {
+			t.Errorf("%s.md: no source header naming configs/opus-all.json right after the frontmatter", role)
 		}
 	}
 }
