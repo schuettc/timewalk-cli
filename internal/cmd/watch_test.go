@@ -322,6 +322,125 @@ func TestWatchPushesNothingWhileAGameCallIsInFlight(t *testing.T) {
 	h.none(t)
 }
 
+// startIdleWatch is startWatch with the session's activity heard, working,
+// and busy, if not nil, as the calls in flight.
+func startIdleWatch(t *testing.T, busy func(string) bool) (*watchHarness, *seatConn, *sessionActivity) {
+	t.Helper()
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	h := newHarness(func(context.Context) (api.GameAccess, error) {
+		return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
+	}, never, now)
+	act := newSessionActivity()
+	h.w.activity = act
+	h.w.busy = busy
+	h.start()
+	t.Cleanup(h.stop)
+	h.tell()
+	c := seat.next(t)
+	act.set(true)
+	return h, c, act
+}
+
+// While the session works (a turn or a role agent running), a decision for
+// Claude pushes nothing: Claude may be about to take it. When the session
+// goes idle with the decision still waiting, it is told once.
+func TestWatchPushesAWaitingDecisionOnceTheSessionIsIdle(t *testing.T) {
+	h, c, act := startIdleWatch(t, nil)
+	c.send(t, event(3, "MAIN1", 7, false, ""))
+	c.send(t, event(3, "MAIN1", 8, false, ""))
+	h.none(t)
+	act.set(false)
+	got := asJSON(t, h.line(t))
+	want := `{"text":"timewalk: your move in game ` + testGame + ` (turn 3, MAIN1). Call next_decision for game ` + testGame + `, then choose.","report":"` + testGame + `.8"}`
+	if got != want {
+		t.Errorf("line = %s\nwant   %s", got, want)
+	}
+	act.set(true)
+	act.set(false)
+	h.none(t)
+	c.send(t, event(3, "MAIN1", 9, false, "")) // Claude keeps the move
+	h.none(t)
+}
+
+// Going idle after Claude took the decision, or after the move went back to
+// the player, tells nothing.
+func TestWatchPushesNothingOnIdleOnceTheDecisionWasTaken(t *testing.T) {
+	t.Run("the move went back", func(t *testing.T) {
+		h, c, act := startIdleWatch(t, nil)
+		c.send(t, event(3, "MAIN1", 7, false, ""))
+		c.send(t, event(3, "MAIN1", -1, false, ""))
+		h.none(t)
+		act.set(false)
+		h.none(t)
+	})
+	t.Run("Claude's call took it", func(t *testing.T) {
+		var inFlight atomic.Bool
+		h, c, act := startIdleWatch(t, func(game string) bool { return game == testGame && inFlight.Load() })
+		c.send(t, event(3, "MAIN1", 7, false, "")) // waiting while the session works
+		h.none(t)
+		inFlight.Store(true)
+		c.send(t, event(3, "MAIN1", 8, false, "")) // taken by Claude's choose
+		h.none(t)
+		inFlight.Store(false)
+		act.set(false)
+		h.none(t)
+	})
+}
+
+// Going idle after the game ended tells nothing more than the end.
+func TestWatchPushesNothingOnIdleAfterTheEnd(t *testing.T) {
+	h, c, act := startIdleWatch(t, nil)
+	c.send(t, event(9, "MAIN1", 7, false, ""))
+	h.none(t)
+	c.send(t, event(9, "CLEANUP", -1, true, "Court"))
+	if l := h.line(t); l.Report != testGame+".end" {
+		t.Fatalf("line = %+v", l)
+	}
+	act.set(false)
+	h.none(t)
+}
+
+// With the activity heard of but no report yet, a decision is told at once, as before.
+func TestWatchPushesAtOnceBeforeAnyActivityReport(t *testing.T) {
+	seat := newFakeSeat(t)
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	h := newHarness(func(context.Context) (api.GameAccess, error) {
+		return access(seat.srv.URL, "mvm1", now.Add(time.Hour)), nil
+	}, never, now)
+	h.w.activity = newSessionActivity()
+	h.start()
+	defer h.stop()
+	h.tell()
+	seat.next(t).send(t, event(3, "MAIN1", 7, false, ""))
+	if l := h.line(t); l.Report != testGame+".7" {
+		t.Fatalf("line = %+v", l)
+	}
+}
+
+// The end line names who won from the seats, never a deck's name: the
+// watched seat is Claude, the other the player.
+func TestWatchSaysWhoWon(t *testing.T) {
+	for _, tc := range []struct{ winner, want string }{
+		{"Claude", " Claude won."},
+		{"Court", " The player won."},
+		{"", ""},
+		{"Mono-Red Aggro", ""},
+	} {
+		e := seatEvent{}
+		e.View.GameOver = true
+		e.View.You.Name, e.View.Opponent.Name = "Claude", "Court"
+		if tc.winner != "" {
+			w := tc.winner
+			e.View.Winner = &w
+		}
+		want := "timewalk: game " + testGame + " ended." + tc.want + " " + noteSuggestion
+		if got := endText(testGame, e); got != want {
+			t.Errorf("winner %q: %q\nwant %q", tc.winner, got, want)
+		}
+	}
+}
+
 func TestWatchSaysWhenTheGameEnds(t *testing.T) {
 	seat := newFakeSeat(t)
 	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
@@ -334,7 +453,7 @@ func TestWatchSaysWhenTheGameEnds(t *testing.T) {
 
 	seat.next(t).send(t, event(9, "CLEANUP", -1, true, "Court"))
 	got := asJSON(t, h.line(t))
-	want := `{"text":"timewalk: game ` + testGame + ` ended. Court won. Suggest /timewalk note (or !timewalk note in pi) for anything Claude got wrong.","report":"` + testGame + `.end"}`
+	want := `{"text":"timewalk: game ` + testGame + ` ended. The player won. Suggest /timewalk note (or !timewalk note in pi) for anything Claude got wrong.","report":"` + testGame + `.end"}`
 	if got != want {
 		t.Errorf("line = %s\nwant   %s", got, want)
 	}

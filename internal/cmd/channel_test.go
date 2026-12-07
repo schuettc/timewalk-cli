@@ -426,6 +426,41 @@ func TestChannelTellsItsWatcherOfGameCallsInFlight(t *testing.T) {
 	h.next(t)
 }
 
+// The pi watcher hears channels.tools' activity report: whether the session
+// is working, sent on each change and on connect.
+func TestChannelTellsItsWatcherWhetherTheSessionWorks(t *testing.T) {
+	var c *channelServer
+	h := startServer(t, func(in io.Reader, out io.Writer) *channelServer {
+		c = newChannelServer(in, out, session.Session{ID: "pi-1"}, func(string, ...any) {})
+		return c
+	})
+	w := c.watcher(func(watchLine) {})
+	if w.activity == nil {
+		t.Fatal("the pi watcher hears no activity")
+	}
+	c.watcher = nil
+	h.initialize(t)
+	if w.activity.working() {
+		t.Error("before any report: working, want not working")
+	}
+	for _, working := range []bool{true, false, true} {
+		h.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"activity","working":%t}}`, working))
+		deadline := time.Now().Add(5 * time.Second)
+		for w.activity.working() != working {
+			if time.Now().After(deadline) {
+				t.Fatalf("after a report of working %t: working = %t", working, !working)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	h.send(t, `{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"landed","report":"x.7"}}`)
+	h.send(t, `{"jsonrpc":"2.0","id":9,"method":"ping"}`)
+	h.next(t)
+	if !w.activity.working() {
+		t.Error("a landed report changed the activity")
+	}
+}
+
 // shortConfigDir points ~/.timewalk at a short temporary directory, so its
 // sockets fit macOS's 104-byte limit.
 func shortConfigDir(t *testing.T) string {

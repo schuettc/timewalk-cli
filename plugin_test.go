@@ -73,6 +73,7 @@ func TestPluginSkills(t *testing.T) {
 		"playing-timewalk": {
 			"new_game", "next_decision", "choose", "## With subagents", "orchestrator.md", "without subagents",
 			"Reading the game", "no timewalk agents", "only in your hand-offs",
+			"`timewalk:plan`", "`timewalk-plan`", "Never call `my_deck` yourself", "Outs:", "Your hand stays private after the game too",
 		},
 		"contribute-playbook": {
 			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
@@ -143,8 +144,10 @@ func TestPluginSkills(t *testing.T) {
 // registers as timewalk:<role> for the playing-timewalk skill's "With
 // subagents" game. Each is copied from timewalk-table's `just plugin-agents`:
 // frontmatter first (name, model, effort, tools, omitClaudeMd), then the header naming the commit.
+// The plan agent decides nothing: it reads the deck and the board for the
+// orchestrator, and sideboards, so its tools are those alone.
 func TestPluginAgents(t *testing.T) {
-	roles := []string{"combat", "main", "mulligan", "respond", "rest"}
+	roles := []string{"combat", "main", "mulligan", "plan", "respond", "rest"}
 	entries, err := os.ReadDir("plugins/timewalk/agents")
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +172,11 @@ func TestPluginAgents(t *testing.T) {
 		}
 		front, rest := body[:end+4], body[end+4+5:]
 		// tools and omitClaudeMd keep a subagent from loading the session's every MCP tool and CLAUDE.md.
-		for _, want := range []string{"\nmodel: claude-", "\ntools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose", "\nomitClaudeMd: true"} {
+		tools := "\ntools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose"
+		if role == "plan" {
+			tools = "\ntools: mcp__plugin_timewalk_timewalk__my_deck, mcp__plugin_timewalk_timewalk__view_board, mcp__plugin_timewalk_timewalk__sideboard\n"
+		}
+		for _, want := range []string{"\nmodel: claude-", tools, "\nomitClaudeMd: true"} {
 			if !strings.Contains(front, want) {
 				t.Errorf("%s.md: frontmatter lacks %q", role, strings.TrimSpace(want))
 			}
@@ -188,7 +195,7 @@ func TestPluginAgents(t *testing.T) {
 // commit; its name has no colon (pi's agent names are plain) and its tools are
 // only the timewalk channel's, ext:channels.tools/<tool>.
 func TestPluginPiAgents(t *testing.T) {
-	roles := []string{"combat", "main", "mulligan", "respond", "rest"}
+	roles := []string{"combat", "main", "mulligan", "plan", "respond", "rest"}
 	entries, err := os.ReadDir("plugins/timewalk/pi-agents")
 	if err != nil {
 		t.Fatal(err)
@@ -232,6 +239,9 @@ func TestPluginPiAgents(t *testing.T) {
 		if tools == "" {
 			t.Errorf("%s: no tools line", file)
 		}
+		if want := "ext:channels.tools/my_deck, ext:channels.tools/view_board, ext:channels.tools/sideboard"; role == "plan" && tools != want {
+			t.Errorf("%s: tools = %q, want %q", file, tools, want)
+		}
 		for _, tool := range strings.Split(tools, ",") {
 			if tool = strings.TrimSpace(tool); !strings.HasPrefix(tool, "ext:channels.tools/") {
 				t.Errorf("%s: tool %q is not the timewalk channel's (ext:channels.tools/...)", file, tool)
@@ -259,7 +269,7 @@ func TestPluginOrchestrator(t *testing.T) {
 	if !strings.HasPrefix(body, "<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit ") {
 		t.Error("orchestrator.md: no source header at the top")
 	}
-	for _, want := range []string{"Role:", "Standing:", "Clock:", "Beats me:", "Life:", "timewalk:respond", "timewalk:mulligan", "brief: true"} {
+	for _, want := range []string{"Role:", "Standing:", "Clock:", "Beats me:", "Life:", "timewalk:respond", "timewalk:mulligan", "brief: true", "timewalk:plan", "Never call my_deck yourself"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("orchestrator.md lacks %q", want)
 		}

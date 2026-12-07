@@ -107,15 +107,52 @@ type watcher struct {
 	// busy, when set, is whether a next_decision or choose call for the game
 	// is in flight: a decision seen meanwhile is the one that call takes.
 	busy func(game string) bool
+	// activity, when set, is whether the pi session is working, as
+	// channels.tools reports it: while it works a decision for Claude is
+	// held back, and told once the session goes idle if it still waits.
+	activity *sessionActivity
 
 	// holds is the games where Claude holds the move, told "your move" once
 	// for it; pushed the last decision told per game; reopened the games
 	// whose socket opened again and has sent no decision since; ended the
-	// games whose end was told.
+	// games whose end was told; latest each game's latest event on its open
+	// socket.
 	holds    map[string]bool
 	pushed   map[string]int
 	reopened map[string]bool
 	ended    map[string]bool
+	latest   map[string]seatEvent
+}
+
+// sessionActivity is whether the pi session is working (a turn or a
+// background agent running), as channels.tools' activity report says, and a
+// signal on each report. Before the first report it reads not working.
+type sessionActivity struct {
+	mu      sync.Mutex
+	on      bool
+	changed chan struct{}
+}
+
+func newSessionActivity() *sessionActivity {
+	return &sessionActivity{changed: make(chan struct{}, 1)}
+}
+
+// set records one report and signals it.
+func (a *sessionActivity) set(working bool) {
+	a.mu.Lock()
+	a.on = working
+	a.mu.Unlock()
+	select {
+	case a.changed <- struct{}{}:
+	default: // the watcher reads the state, not the count
+	}
+}
+
+// working is the latest report; false before any.
+func (a *sessionActivity) working() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.on
 }
 
 // keep makes the watcher's per-game maps.
@@ -124,6 +161,7 @@ func (w *watcher) keep() {
 		w.holds = map[string]bool{}
 		w.pushed = map[string]int{}
 		w.reopened = map[string]bool{}
+		w.latest = map[string]seatEvent{}
 	}
 	if w.ended == nil {
 		w.ended = map[string]bool{}
@@ -251,6 +289,8 @@ func (w *watcher) follow(ctx context.Context, a api.GameAccess) (dialed bool, er
 	}
 	w.keep()
 	w.reopened[a.GameId] = true
+	// what the last socket said is no guide to the game now
+	delete(w.latest, a.GameId)
 	return true, w.hold(ctx, a, conn)
 }
 
@@ -279,12 +319,20 @@ func (w *watcher) hold(ctx context.Context, a api.GameAccess, conn eventConn) er
 		}
 	}()
 	renew := w.after(max(a.ExpiresAt.Sub(w.now())-renewBefore, renewAtLeast))
+	var activity <-chan struct{}
+	if w.activity != nil {
+		activity = w.activity.changed
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-renew:
 			return errRenew
+		case <-activity:
+			if err := w.idle(ctx, a); err != nil {
+				return err
+			}
 		case m := <-messages:
 			if m.err != nil {
 				return m.err
@@ -311,6 +359,7 @@ func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) err
 		return nil
 	}
 	w.keepLive(ctx, a, e)
+	w.latest[game] = e
 	if e.View.GameOver {
 		w.ended[game] = true
 		w.emit(watchLine{Text: endText(game, e), Report: game + ".end"})
@@ -342,6 +391,37 @@ func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) err
 	} else if w.holds[game] {
 		return nil
 	}
+	// While the pi session works, Claude may be about to take this decision:
+	// the move is Claude's, and idle tells it if it still waits by then.
+	if w.activity != nil && w.activity.working() {
+		w.holds[game] = true
+		return nil
+	}
+	return w.tell(ctx, game, e)
+}
+
+// idle tells the decision the game's latest event holds for Claude, once the
+// pi session has gone idle, unless it was told or taken, the game is over, or
+// Claude's call for it is still in flight.
+func (w *watcher) idle(ctx context.Context, a api.GameAccess) error {
+	game := a.GameId
+	w.keep()
+	if w.activity.working() || w.ended[game] || (w.busy != nil && w.busy(game)) {
+		return nil
+	}
+	e, ok := w.latest[game]
+	if !ok || e.View.GameOver || e.Decision == nil {
+		return nil
+	}
+	if last, told := w.pushed[game]; told && last == e.Decision.ID {
+		return nil
+	}
+	return w.tell(ctx, game, e)
+}
+
+// tell pushes "your move" for e's decision, once access says the game is
+// still this session's.
+func (w *watcher) tell(ctx context.Context, game string, e seatEvent) error {
 	// The socket's access was checked when it opened; another session may
 	// have taken the game over since, so ask again before telling a move.
 	switch a, err := w.access(ctx); {
@@ -465,10 +545,18 @@ func where(e seatEvent) string {
 // review reads of the player's view.
 const noteSuggestion = "Suggest /timewalk note (or !timewalk note in pi) for anything Claude got wrong."
 
+// endText is the game-end line. It names the winner by seat, never by the
+// seat's name (a deck's, in a tournament): the watched seat is Claude, the
+// other the player. A winner that is neither seat goes unnamed.
 func endText(game string, e seatEvent) string {
 	text := fmt.Sprintf("timewalk: game %s ended.", game)
 	if e.View.Winner != nil && *e.View.Winner != "" {
-		text += fmt.Sprintf(" %s won.", *e.View.Winner)
+		switch *e.View.Winner {
+		case e.View.You.Name:
+			text += " Claude won."
+		case e.View.Opponent.Name:
+			text += " The player won."
+		}
 	}
 	return text + " " + noteSuggestion
 }
