@@ -1,4 +1,4 @@
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit ef27f26ae0b2566a4ab611c612632ebf72fbe264 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit c43751887924d33532010ee0a65720bcc75734d9 (main),
 from shared/strategy.md, shared/roles/ and shared/play-text.ts. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <a folder>` in timewalk-table, move its orchestrator.md here, then this header). -->
 
 # The orchestrator, in a timewalk game with subagents
@@ -118,7 +118,7 @@ Give every Agent call a description that names the role and the turn only and na
    mulligan comes before timewalk:plan (in pi, timewalk-plan)'s first reply: its brief is the matchup alone, and the mulligan agent reads its
    playbook itself. The five answers read, for example:
    Role: lean wait (they win a race in about 5 turns, I win the long game; moves when their hand runs out). Standing: behind. Clock: theirs about 5 turns, mine about 8. Beats me: damage before my answers are online. Life: protect (17; I'm the one waiting). Turn 2: their one-drop attacked; I have two lands untapped.
-   The subagent reads the decision and answers it itself. Don't repeat or sum up what it says.
+   The subagent answers the decision and what follows it until it passes. Don't repeat or sum up what it says.
 5. Write about one line per turn: at the start of each of your turns, the five answers line of timewalk:plan (in pi, timewalk-plan)'s reply
    (Role: … Standing: … Clock: … Beats me: … Life: …), so the game shows your role moving. Write nothing else.
    Write no card from your hand, your library or a search in any line you write yourself: the Role line, the turn
