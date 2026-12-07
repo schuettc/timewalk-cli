@@ -74,6 +74,7 @@ func TestPluginSkills(t *testing.T) {
 			"new_game", "next_decision", "choose", "## With subagents", "orchestrator.md", "without subagents",
 			"Reading the game", "no timewalk agents", "only in your hand-offs",
 			"`timewalk:plan`", "`timewalk-plan`", "Never call `my_deck` yourself", "Outs:", "Your hand stays private after the game too",
+			"not the plan agent (an older install)", "Never call `view_board`", "doesn't answer it: wait for the player's reply",
 		},
 		"contribute-playbook": {
 			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",

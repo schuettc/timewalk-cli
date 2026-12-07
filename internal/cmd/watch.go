@@ -116,12 +116,14 @@ type watcher struct {
 	// for it; pushed the last decision told per game; reopened the games
 	// whose socket opened again and has sent no decision since; ended the
 	// games whose end was told; latest each game's latest event on its open
-	// socket.
+	// socket; told the last decision per game a "your move" was pushed for
+	// (pushed also counts one an in-flight call took).
 	holds    map[string]bool
 	pushed   map[string]int
 	reopened map[string]bool
 	ended    map[string]bool
 	latest   map[string]seatEvent
+	told     map[string]int
 }
 
 // sessionActivity is whether the pi session is working (a turn or a
@@ -162,6 +164,7 @@ func (w *watcher) keep() {
 		w.pushed = map[string]int{}
 		w.reopened = map[string]bool{}
 		w.latest = map[string]seatEvent{}
+		w.told = map[string]int{}
 	}
 	if w.ended == nil {
 		w.ended = map[string]bool{}
@@ -401,8 +404,10 @@ func (w *watcher) handle(ctx context.Context, a api.GameAccess, data []byte) err
 }
 
 // idle tells the decision the game's latest event holds for Claude, once the
-// pi session has gone idle, unless it was told or taken, the game is over, or
-// Claude's call for it is still in flight.
+// pi session has gone idle, unless it was the last one told, the game is over,
+// or Claude's call for it is still in flight. A decision an in-flight call
+// seemed to take is told too: the call may have answered "not your move"
+// before it arrived, and a missed wake stalls the game.
 func (w *watcher) idle(ctx context.Context, a api.GameAccess) error {
 	game := a.GameId
 	w.keep()
@@ -413,7 +418,7 @@ func (w *watcher) idle(ctx context.Context, a api.GameAccess) error {
 	if !ok || e.View.GameOver || e.Decision == nil {
 		return nil
 	}
-	if last, told := w.pushed[game]; told && last == e.Decision.ID {
+	if last, told := w.told[game]; told && last == e.Decision.ID {
 		return nil
 	}
 	return w.tell(ctx, game, e)
@@ -432,6 +437,7 @@ func (w *watcher) tell(ctx context.Context, game string, e seatEvent) error {
 	}
 	w.holds[game] = true
 	w.pushed[game] = e.Decision.ID
+	w.told[game] = e.Decision.ID
 	w.emit(watchLine{
 		Text:   fmt.Sprintf("timewalk: your move in game %s (%s). Call next_decision for game %s, then choose.", game, where(e), game),
 		Report: fmt.Sprintf("%s.%d", game, e.Decision.ID),

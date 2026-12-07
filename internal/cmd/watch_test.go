@@ -363,29 +363,37 @@ func TestWatchPushesAWaitingDecisionOnceTheSessionIsIdle(t *testing.T) {
 	h.none(t)
 }
 
-// Going idle after Claude took the decision, or after the move went back to
-// the player, tells nothing.
-func TestWatchPushesNothingOnIdleOnceTheDecisionWasTaken(t *testing.T) {
-	t.Run("the move went back", func(t *testing.T) {
-		h, c, act := startIdleWatch(t, nil)
-		c.send(t, event(3, "MAIN1", 7, false, ""))
-		c.send(t, event(3, "MAIN1", -1, false, ""))
-		h.none(t)
-		act.set(false)
-		h.none(t)
-	})
-	t.Run("Claude's call took it", func(t *testing.T) {
-		var inFlight atomic.Bool
-		h, c, act := startIdleWatch(t, func(game string) bool { return game == testGame && inFlight.Load() })
-		c.send(t, event(3, "MAIN1", 7, false, "")) // waiting while the session works
-		h.none(t)
-		inFlight.Store(true)
-		c.send(t, event(3, "MAIN1", 8, false, "")) // taken by Claude's choose
-		h.none(t)
-		inFlight.Store(false)
-		act.set(false)
-		h.none(t)
-	})
+// Going idle after the move went back to the player tells nothing.
+func TestWatchPushesNothingOnIdleOnceTheMoveWentBack(t *testing.T) {
+	h, c, act := startIdleWatch(t, nil)
+	c.send(t, event(3, "MAIN1", 7, false, ""))
+	c.send(t, event(3, "MAIN1", -1, false, ""))
+	h.none(t)
+	act.set(false)
+	h.none(t)
+}
+
+// A decision that arrives while Claude's next_decision call runs may come
+// after the call already answered "not your move": the in-flight guard keeps
+// it from being pushed then, but going idle with it still the latest tells it
+// once, since a missed wake stalls the game.
+func TestWatchPushesOnIdleADecisionThatArrivedDuringACall(t *testing.T) {
+	var inFlight atomic.Bool
+	h, c, act := startIdleWatch(t, func(game string) bool { return game == testGame && inFlight.Load() })
+	inFlight.Store(true)
+	c.send(t, event(3, "MAIN1", 8, false, "")) // during the running next_decision
+	h.none(t)
+	act.set(false) // idle while the call still runs: the guard holds
+	h.none(t)
+	inFlight.Store(false)
+	act.set(true)
+	act.set(false)
+	if l := h.line(t); l.Report != testGame+".8" {
+		t.Fatalf("line = %+v", l)
+	}
+	act.set(true)
+	act.set(false)
+	h.none(t)
 }
 
 // Going idle after the game ended tells nothing more than the end.
