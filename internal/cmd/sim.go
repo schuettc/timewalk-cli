@@ -8,13 +8,13 @@ import (
 	"io"
 	"math/big"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/schuettc/timewalk-cli/internal/api"
@@ -362,13 +362,17 @@ func simRunner(st sim.State, out io.Writer) error {
 	if _, err := authConfig().AccessToken(ctx); err != nil {
 		return fmt.Errorf("the runner plays as you on the timewalk API: %w", err)
 	}
+	// A claude that can't start would fail every game: refuse before the lock.
+	if _, err := exec.LookPath(claudeBin()); err != nil {
+		return fmt.Errorf("the runner starts Claude Code for each seat, and %q can't be run (%v): install Claude Code, or set CLAUDE_BIN", claudeBin(), err)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	stop := make(chan struct{})
 	sigs := make(chan os.Signal, 2)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(sigs, runnerSignals...)
 	defer signal.Stop(sigs)
 	go func() {
 		first := <-sigs

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/schuettc/timewalk-cli/internal/auth"
 	"github.com/schuettc/timewalk-cli/internal/sim"
@@ -206,5 +207,25 @@ func TestSimSettingsAreReadWhereTheRunnerKeepsThem(t *testing.T) {
 	}
 	if _, err := simRun(t); err == nil || !strings.Contains(err.Error(), "timewalk sim run") {
 		t.Errorf("sim with no command = %v", err)
+	}
+}
+
+func TestSimRunRefusesWhenClaudeIsMissingBeforeTakingTheLock(t *testing.T) {
+	st := useSeasons(t)
+	t.Setenv(auth.EnvToken, fakeJWT())
+	missing := filepath.Join(t.TempDir(), "no-claude")
+	t.Setenv("CLAUDE_BIN", missing)
+	done := make(chan error, 1)
+	go func() { _, err := simRun(t, "run"); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), missing) || !strings.Contains(err.Error(), "Claude Code") {
+			t.Errorf("run = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("run started with no claude to start")
+	}
+	if _, err := os.Stat(filepath.Join(st.Dir, "run.lock")); err == nil {
+		t.Error("run took its lock before checking for claude")
 	}
 }
