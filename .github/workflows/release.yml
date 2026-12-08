@@ -77,6 +77,9 @@ jobs:
           version: "~> 2"
           args: release --clean
         env:
+          # The tag this run was pushed for: when a stable tag shares a commit with a dev tag, goreleaser would
+          # otherwise pick the dev one and name the binaries after it.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
           # Apple signing and notarization. Until QUILL_SIGN_P12 is set,
           # .goreleaser.yaml's notarize gate is off and darwin ships unsigned.
           QUILL_SIGN_P12: ${{ secrets.QUILL_SIGN_P12 }}
