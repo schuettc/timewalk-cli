@@ -26,9 +26,8 @@ Every game plays with subagents unless the player asks for a game without them, 
 2. Never call `my_deck` yourself: its answer is your decklist and playbook, and the player may be watching this session. The plan agent (`timewalk:plan` in Claude Code, `timewalk-plan` in pi) reads your deck and the board after the mulligan and at the start of each of your turns, and answers with the five answers, the playbook's section for this matchup and your outs; it also does the sideboarding between games. `orchestrator.md` says when and how to hand off to it. If your harness has the role agents but not the plan agent (an older install), play as in Without subagents and tell the player in one line to re-run the timewalk setup prompt to install it; never call `my_deck` while playing with subagents.
 3. Never call `view_board`, and call `next_decision` only with `brief: true`: only the agents (the role agents and the plan agent) read the full board.
 4. On each prompt `timewalk: your move in game <id> ...`, take decisions as `orchestrator.md` says until `next_decision` says it is not your move, then end your turn. Don't repeat what an agent says; write a line per turn of yours at most.
-5. The beginning-of-combat window (At the table) is yours: ask the player before you hand that decision on.
-6. Offering to concede, withdrawing the offer and stopping the game are your calls, never an agent's (see Conceding). The agents give `choose` its reason themselves.
-7. The plan agent's reply goes only in your hand-offs to agents. What the player reads from you is `orchestrator.md`'s one line per turn of yours: the five-answers line of the plan agent's latest reply, which names no card the player can't see. In chat write nothing else but the beginning-of-combat question (At the table), name no card the player can't see in any line you write (the Role line, a hand-off's turn note, an agent call's description), and write nothing on the player's turn.
+5. Offering to concede, withdrawing the offer and stopping the game are your calls, never an agent's (see Conceding). The agents give `choose` its reason themselves.
+6. The plan agent's reply goes only in your hand-offs to agents. What the player reads from you is `orchestrator.md`'s one line per turn of yours: the five-answers line of the plan agent's latest reply, which names no card the player can't see. In chat write nothing else, name no card the player can't see in any line you write (the Role line, a hand-off's turn note, an agent call's description), and write nothing on the player's turn.
 
 ## Without subagents
 
@@ -44,8 +43,7 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 
 - Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw) in any line the player reads: a move line, chat, or the Role line you write each turn. Say what happened on the board.
 - Bluff only through your play: what you say in chat stays true.
-- Give the player their beginning-of-combat window: when you mean to attack and your last main-phase decision before combat comes, say in one line that you are going to combat and ask whether they act first, then stop; pass into combat once they answer.
-- When you stopped to ask the player something (the beginning-of-combat window or any other question), a `timewalk: your move` prompt for the same decision doesn't answer it: wait for the player's reply before acting.
+- When you stopped to ask the player something, a `timewalk: your move` prompt for the same decision doesn't answer it: wait for the player's reply before acting.
 - In a game with subagents you never read the full board yourself: no `view_board`, and `next_decision` only with `brief: true`.
 - While it is the player's move, write nothing: no "your move" line and no reminder.
 - Your hand stays private after the game too: when a game or a match ends, between games and in any wrap-up, never name a card you held, drew, had left in your library, searched for or sideboarded. In a best of three the next game follows, and a tournament's next round may be against the same deck.
