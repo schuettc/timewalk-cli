@@ -1,0 +1,58 @@
+#!/bin/sh
+# A stand-in for one seat's `claude -p` in internal/sim's tests (CLAUDE_BIN).
+# Its seat is the number in its --mcp-config's file name (mcp-seat<n>.json).
+# It writes its arguments, one per line, to seat<n>.args in FAKE_OUT, and the
+# session its channel would name to seat<n>.env, then prints a stream-json
+# init line and FAKE_RATE_LIMIT<n> (a rate_limit_event line) when set. What it
+# does next is FAKE_MODE<n>:
+#   play (the default): waits for ./over in its folder (the fake API writes it
+#     when the game reads over), prints a success result and exits 0.
+#   exit: prints an error result whose text is FAKE_ERROR<n> and exits 1.
+#   linger: waits for ./over, then runs until it is sent SIGTERM.
+#   hang: ignores SIGTERM and never exits.
+set -eu
+seat=""
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--mcp-config" ]; then
+    seat=$(basename "$a" | tr -dc '0-9')
+  fi
+  prev="$a"
+done
+out="${FAKE_OUT:-.}"
+: >"$out/seat$seat.args"
+for a in "$@"; do
+  printf '%s\n' "$a" >>"$out/seat$seat.args"
+done
+printf 'CLAUDE_CODE_SESSION_ID=%s AGENT_SESSION_CHILD=%s\n' "${CLAUDE_CODE_SESSION_ID:-}" "${AGENT_SESSION_CHILD:-}" >"$out/seat$seat.env"
+echo '{"type":"system","subtype":"init"}'
+eval "rl=\${FAKE_RATE_LIMIT$seat:-}"
+if [ -n "$rl" ]; then
+  echo "$rl"
+fi
+eval "mode=\${FAKE_MODE$seat:-play}"
+eval "err=\${FAKE_ERROR$seat:-the seat stopped}"
+wait_over() {
+  i=0
+  while [ ! -e over ] && [ $i -lt 400 ]; do
+    sleep 0.05
+    i=$((i + 1))
+  done
+}
+case "$mode" in
+  exit)
+    printf '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"%s"}\n' "$err"
+    echo "stderr: $err" >&2
+    exit 1 ;;
+  hang)
+    trap '' TERM
+    while :; do sleep 0.05; done ;;
+  linger)
+    wait_over
+    trap 'echo "stopped" >&2; exit 143' TERM
+    while :; do sleep 0.05; done ;;
+  *)
+    wait_over
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"Seat won.","total_cost_usd":0.5}'
+    exit 0 ;;
+esac
