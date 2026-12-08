@@ -325,7 +325,11 @@ func (r *Runner) ended(e ended, settings Settings) bool {
 			r.say("ended %s (%s): finished, seat %d (%s) won", name, job, res.Winner, e.run.decks[res.Winner-1])
 		}
 	case Unfinished:
-		r.say("ended %s (%s): unfinished: %s", name, job, res.Why)
+		if res.ID == "" {
+			r.say("not started (%s): %s against %s in %s: %s; it counts as unfinished", job, e.run.decks[0], e.run.decks[1], e.run.snapshot, res.Why)
+		} else {
+			r.say("ended %s (%s): unfinished: %s", name, job, res.Why)
+		}
 	default:
 		if res.ID == "" {
 			r.say("not started (%s): %s against %s in %s: %s; it stays on its job", job, e.run.decks[0], e.run.decks[1], e.run.snapshot, res.Why)
