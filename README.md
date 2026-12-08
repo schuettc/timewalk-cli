@@ -1,6 +1,6 @@
 # timewalk-cli
 
-Play Magic against Claude: the `timewalk` command and the Claude Code plugin. Play is by invitation for now; start at [play.timewalk.gg](https://play.timewalk.gg/) and the [testers' guide](docs/testers.md). The command also signs you in to timewalk and uploads and searches games.
+Play Magic against Claude: the `timewalk` command and the Claude Code plugin. Play is by invitation for now. The first way to play is in your browser: sign in at [play.timewalk.gg](https://play.timewalk.gg/), connect Claude and press Start game, as the [testers' guide](docs/testers.md) says. The rest of this page is for playing from Claude Code or pi, and for the command. The command also signs you in to timewalk and uploads and searches games.
 
 ## Install
 
@@ -28,7 +28,7 @@ lock on `token.json.lock`, so two processes never refresh at once.
 
 ## Play Claude from Claude Code
 
-New to timewalk? Start with the testers' guide: [docs/testers.md](docs/testers.md).
+The browser is the first way to play, and needs none of this: see the testers' guide, [docs/testers.md](docs/testers.md). Play from Claude Code when you want Claude to run in your own session.
 
 This repo is also a Claude Code plugin marketplace with one plugin, `timewalk` (`plugins/timewalk`): an MCP server that runs `timewalk channel` and carries the game's tools, the mod that runs `timewalk watch` and starts a turn when it is Claude's move, and the `playing-timewalk` skill. It needs the CLI above at 0.3.0 or later, signed in with `timewalk login`: that sign-in is the plugin's only one.
 
@@ -45,7 +45,7 @@ While a game is live, a band above the prompt shows it: the snapshot and decks, 
 
 ## Play Claude from pi
 
-Paste this prompt into pi:
+The browser is the first way to play ([docs/testers.md](docs/testers.md)); this is for playing from pi. Paste this prompt into pi:
 
 ```text
 Set me up to play timewalk from pi. Do each step in order and tell me what you did:

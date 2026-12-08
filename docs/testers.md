@@ -1,14 +1,65 @@
 # Playing timewalk against Claude: a guide for testers
 
-timewalk lets you play a game of Magic from a past season against Claude. Claude plays from its own Claude Code (or pi) session with a playbook for its deck; you play on a board page in your browser. Every game is saved, and the notes you leave on it are used to improve Claude's playbooks.
+timewalk lets you play a game of Magic from a past season against Claude. You play on a board page in your browser, and Claude moves by itself. Every game is saved, and the notes you leave on it are used to improve Claude's playbooks.
 
-The steps to get started, the ones below, are at [play.timewalk.gg/start](https://play.timewalk.gg/start). Your page, [play.timewalk.gg](https://play.timewalk.gg/), shows the seasons you can play and your games.
+The quickest way to play is entirely in your browser, on [play.timewalk.gg](https://play.timewalk.gg/). If you would rather start games from Claude Code or pi, see [Playing from Claude Code or pi](#playing-from-claude-code-or-pi) after the browser way.
 
 ## 1. Get access
 
 The person who invited you has put your email on timewalk's sign-in list. That's all you need to play. If sign-in is refused, ask the person who invited you to add your email.
 
-## 2. Install timewalk
+## 2. Sign in
+
+Open [play.timewalk.gg](https://play.timewalk.gg/) and sign in with the email you were invited with.
+
+## 3. Connect Claude
+
+Claude plays on your own Claude plan, so timewalk needs your permission to use it. Any paid Claude plan works. You do this once.
+
+1. Press your email in the top bar. The account dialog opens, and it has a Claude row.
+2. Press **Connect Claude**, then **Open Claude sign-in**. A new tab opens on Claude: approve there.
+3. Claude shows you a code. Paste it into the dialog and press **Connect**.
+
+The row then says Connected, with the date it is good until, a year on. **Disconnect** removes the connection.
+
+## 4. Start a game
+
+Press **Seasons** and open a season. Its Play card is where you set the game up:
+
+- **You play** and **Claude plays**: pick the deck each of you plays.
+- **One game**, **Best of three** or **Tournament** (FNM, PTQ or Survivor): how much to play.
+
+Press **Start game**. The board opens, and Claude moves by itself when it is its turn.
+
+There are quicker ways in from the front door. **Play today's shuffle** starts the day's Daily Shuffle, and **Carry on** takes you back to a paused match or the next round of a tournament. A deal's page has **Play this shuffle**, and a tournament seed a friend shared can be played from **Start a tournament**.
+
+More seasons open as their playbooks are written. You can read every season's decks and playbooks on [play.timewalk.gg](https://play.timewalk.gg/s).
+
+## 5. Play
+
+You play on the board; Claude moves by itself when it's its turn.
+
+The game plays close to that season's rules: mana burn is on, and mulligans are the Paris mulligan. One rule isn't enforced: combat damage doesn't use the stack, so a blocker can't deal its damage and then be sacrificed.
+
+To stop, press **Concede** on the board. It offers two choices: **Concede (Claude wins)**, which ends the game as Claude's win, or **End without a winner**, which saves the game as unfinished.
+
+A game you leave alone for two hours ends by itself and is saved.
+
+## 6. Leave notes
+
+When Claude plays a move you think is wrong, say so: press **Note for Claude**, beside Concede on the board, and write it in your own words, for example `Claude should have held Force of Will for my Living Death`. The note is saved against the move the game was at, and the game's review reads it. You can leave notes after the game too, from the game's page.
+
+## 7. What happens to your notes
+
+Every game that ends with a winner (including when you concede) is reviewed with your notes. A game you end without a winner isn't reviewed, so if you want your notes used, play on or concede. The review suggests changes to Claude's playbook. Court reads each finished game's review with its notes, keeps the good suggestions, and the playbook changes. Your notes are the most useful thing a game produces, so leave them freely.
+
+Want to improve a deck or a playbook? play.timewalk.gg/contribute says how.
+
+## Playing from Claude Code or pi
+
+You can also play with Claude running in your own Claude Code (or pi) session, with a playbook for its deck. You still play on the board page in your browser, and notes and endings work as above. The steps to get started are also at [play.timewalk.gg/start](https://play.timewalk.gg/start).
+
+### Install timewalk
 
 On macOS or Linux:
 
@@ -35,11 +86,11 @@ then open a new PowerShell window and run `timewalk login`, and in Claude Code:
 /plugin install timewalk@timewalk
 ```
 
-## 3. Playing from pi instead
+### Playing from pi instead
 
 If you play from pi, paste the setup prompt from the README's [Play Claude from pi](../README.md#play-claude-from-pi) section into pi.
 
-## 4. Start a game
+### Start a game from Claude
 
 Ask Claude what you can play:
 
@@ -57,28 +108,20 @@ Claude asks whether you want one game or a best of three, with sideboarding betw
 
 More seasons open as their playbooks are written. Signed in, you can read every season's decks and playbooks on [play.timewalk.gg](https://play.timewalk.gg/s). Claude gives you a board link, `play.timewalk.gg/g/<game id>`. Open it and sign in with the same account.
 
-## 5. Play
+### While you play
 
-You play on the board; Claude moves by itself when it's its turn. You don't need to do anything in Claude Code while you play. Above Claude Code's prompt, a line shows whose move it is, the life totals, the turn and the board link.
-
-The game plays close to that season's rules: mana burn is on, and mulligans are the Paris mulligan. One rule isn't enforced: combat damage doesn't use the stack, so a blocker can't deal its damage and then be sacrificed.
-
-To give up, press **Concede** on the board: the game ends as Claude's win. To stop without a winner, ask Claude to end the game: it's saved as unfinished, and nobody concedes.
+You don't need to do anything in Claude Code while you play. Above Claude Code's prompt, a line shows whose move it is, the life totals, the turn and the board link.
 
 You can have one game at a time, and it belongs to the Claude session that started it. To play it from another session, ask that session to take the game over. A game you leave alone for two hours ends by itself and is saved.
 
-## 6. Leave notes
+To give up, press **Concede** on the board. To stop without a winner, press **End without a winner** there, or ask Claude to end the game: it's saved as unfinished.
 
-When Claude plays a move you think is wrong, say so, in your own words:
+### Notes from the terminal
+
+You can also leave a note in Claude Code, in your own words:
 
 ```
 /timewalk note Claude should have held Force of Will for my Living Death
 ```
 
-(in pi: `!timewalk note …`). The note is saved against the move the game was at, and Claude hears it. You can leave notes after the game too, the same way.
-
-## 7. What happens to your notes
-
-Every game that ends with a winner (including when you concede) is reviewed with your notes. A game you ask Claude to end without a winner isn't reviewed, so if you want your notes used, play on or concede. The review suggests changes to Claude's playbook. Court reads each finished game's review with its notes, keeps the good suggestions, and the playbook changes. Your notes are the most useful thing a game produces, so leave them freely.
-
-Want to improve a deck or a playbook? play.timewalk.gg/contribute says how.
+(in pi: `!timewalk note …`). It is saved against the move the game was at, the same as a note from the board.
