@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -14,18 +15,39 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for EditState.
+const (
+	Declined EditState = "declined"
+	Taken    EditState = "taken"
+	Waiting  EditState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the EditState enum.
+func (e EditState) Valid() bool {
+	switch e {
+	case Declined:
+		return true
+	case Taken:
+		return true
+	case Waiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GameAccessSeat.
 const (
-	N1 GameAccessSeat = 1
-	N2 GameAccessSeat = 2
+	GameAccessSeatN1 GameAccessSeat = 1
+	GameAccessSeatN2 GameAccessSeat = 2
 )
 
 // Valid indicates whether the value is a known member of the GameAccessSeat enum.
 func (e GameAccessSeat) Valid() bool {
 	switch e {
-	case N1:
+	case GameAccessSeatN1:
 		return true
-	case N2:
+	case GameAccessSeatN2:
 		return true
 	default:
 		return false
@@ -56,6 +78,107 @@ func (e GameAccessState) Valid() bool {
 	}
 }
 
+// Defines values for MatShownFrom.
+const (
+	MatShownFromDeck     MatShownFrom = "deck"
+	MatShownFromDefault  MatShownFrom = "default"
+	MatShownFromSnapshot MatShownFrom = "snapshot"
+)
+
+// Valid indicates whether the value is a known member of the MatShownFrom enum.
+func (e MatShownFrom) Valid() bool {
+	switch e {
+	case MatShownFromDeck:
+		return true
+	case MatShownFromDefault:
+		return true
+	case MatShownFromSnapshot:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SimGameState.
+const (
+	SimGameStateOver     SimGameState = "over"
+	SimGameStatePlaying  SimGameState = "playing"
+	SimGameStateStarting SimGameState = "starting"
+)
+
+// Valid indicates whether the value is a known member of the SimGameState enum.
+func (e SimGameState) Valid() bool {
+	switch e {
+	case SimGameStateOver:
+		return true
+	case SimGameStatePlaying:
+		return true
+	case SimGameStateStarting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SimGameWinner.
+const (
+	SimGameWinnerN1 SimGameWinner = 1
+	SimGameWinnerN2 SimGameWinner = 2
+)
+
+// Valid indicates whether the value is a known member of the SimGameWinner enum.
+func (e SimGameWinner) Valid() bool {
+	switch e {
+	case SimGameWinnerN1:
+		return true
+	case SimGameWinnerN2:
+		return true
+	default:
+		return false
+	}
+}
+
+// DeckPage defines model for DeckPage.
+type DeckPage struct {
+	// Decklist The fenced block under deck.md's ## Decklist, without its fences; null when it has none.
+	Decklist *string `json:"decklist"`
+
+	// Playbook playbook.md whole, frontmatter included, as the editor sends it back.
+	Playbook string `json:"playbook"`
+
+	// Prose prose.md without its ## How it plays heading; null when the deck has no prose.md.
+	Prose *string `json:"prose"`
+
+	// Role deck.md's frontmatter role; null when it has none.
+	Role   *string    `json:"role"`
+	Season SeasonHead `json:"season"`
+	Slug   string     `json:"slug"`
+
+	// Source Who played it, where and how it finished; null when deck.md names none.
+	Source *string `json:"source"`
+	Title  string  `json:"title"`
+	You    You     `json:"you"`
+}
+
+// Edit defines model for Edit.
+type Edit struct {
+	// Files The files' paths in the timewalk repo.
+	Files []string `json:"files"`
+	Id    string   `json:"id"`
+
+	// Note The sender's note.
+	Note     *string   `json:"note,omitempty"`
+	Snapshot string    `json:"snapshot"`
+	State    EditState `json:"state"`
+
+	// StateNote The maintainer's note: the pull request's link when taken, why when declined.
+	StateNote   *string   `json:"stateNote,omitempty"`
+	SubmittedAt time.Time `json:"submittedAt"`
+}
+
+// EditState defines model for Edit.State.
+type EditState string
+
 // Error defines model for Error.
 type Error struct {
 	Error string `json:"error"`
@@ -73,6 +196,15 @@ type GameAccess struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 	GameId    string    `json:"gameId"`
 
+	// Mats Each side's playmat: the player's by their deck, then the game's snapshot, then their default (GET /me/mats), and Claude's the same way from its committed list; null for none (the board's gradient). A missing or unreadable mats file is the player's null, never an error.
+	Mats struct {
+		Claude *MatShown `json:"claude"`
+
+		// Dim The player's dim level, 0 to 0.8 (0.45 when they have saved none).
+		Dim float32   `json:"dim"`
+		You *MatShown `json:"you"`
+	} `json:"mats"`
+
 	// Seat The caller's seat in the game, 1 (Claude's) or 2 (the player's).
 	Seat GameAccessSeat `json:"seat"`
 
@@ -89,6 +221,155 @@ type GameAccessSeat int
 // GameAccessState The MicroVM's state: starting (being launched), running, suspended (idle; a call through the endpoint wakes it) or ended (stopping; the game is being recorded).
 type GameAccessState string
 
+// MatFrame What of an uploaded picture shows on the 24 x 14 mat: the picture covers the mat, zoomed by scale (1 to 4), with the mat's centre at x and y, fractions (0 to 1) of the picture's width and height.
+type MatFrame struct {
+	Scale float32 `json:"scale"`
+	X     float32 `json:"x"`
+	Y     float32 `json:"y"`
+}
+
+// MatShown defines model for MatShown.
+type MatShown struct {
+	// Frame What of an uploaded picture shows on the 24 x 14 mat: the picture covers the mat, zoomed by scale (1 to 4), with the mat's centre at x and y, fractions (0 to 1) of the picture's width and height.
+	Frame *MatFrame `json:"frame,omitempty"`
+
+	// From Which assignment chose it: the deck's (deck), the game's snapshot's (snapshot), or the default (default).
+	From MatShownFrom `json:"from"`
+
+	// Image A presigned link to the mat's picture, good for the token's 60 minutes.
+	Image string `json:"image"`
+	Name  string `json:"name"`
+
+	// Reason Claude's one line on why it plays this mat; Claude's mat only.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// MatShownFrom Which assignment chose it: the deck's (deck), the game's snapshot's (snapshot), or the default (default).
+type MatShownFrom string
+
+// Season defines model for Season.
+type Season struct {
+	Decks []struct {
+		Slug  string `json:"slug"`
+		Title string `json:"title"`
+	} `json:"decks"`
+	Format string `json:"format"`
+
+	// Name The season's name (snapshot.json's name), e.g. Oath-Trix; null when it has none.
+	Name *string `json:"name"`
+
+	// Reference The format and the months the season covers, from its first date window's start to its last window's last day, the day before its exclusive end (atlas/windows/<format>.json), e.g. Modern · Jun–Aug 2019.
+	Reference string `json:"reference"`
+
+	// Site The season's page on timewalk.gg.
+	Site string `json:"site"`
+
+	// Snapshot The snapshot's folder, e.g. extended-oath-trix.
+	Snapshot string `json:"snapshot"`
+
+	// Start The season's first window's start date, e.g. 2019-06-14.
+	Start string `json:"start"`
+
+	// Tagline snapshot.json's tagline, one line on what defined the season; null when it has none.
+	Tagline *string `json:"tagline"`
+
+	// Title snapshot.json's title, e.g. 2001–2002.
+	Title string `json:"title"`
+}
+
+// SeasonHead defines model for SeasonHead.
+type SeasonHead struct {
+	Format string `json:"format"`
+
+	// Name The season's name (snapshot.json's name), e.g. Oath-Trix; null when it has none.
+	Name *string `json:"name"`
+
+	// Reference The format and the months the season covers, from its first date window's start to its last window's last day, the day before its exclusive end (atlas/windows/<format>.json), e.g. Modern · Jun–Aug 2019.
+	Reference string `json:"reference"`
+
+	// Site The season's page on timewalk.gg.
+	Site string `json:"site"`
+
+	// Snapshot The snapshot's folder, e.g. extended-oath-trix.
+	Snapshot string `json:"snapshot"`
+
+	// Start The season's first window's start date, e.g. 2019-06-14.
+	Start string `json:"start"`
+
+	// Tagline snapshot.json's tagline, one line on what defined the season; null when it has none.
+	Tagline *string `json:"tagline"`
+
+	// Title snapshot.json's title, e.g. 2001–2002.
+	Title string `json:"title"`
+}
+
+// Seasons defines model for Seasons.
+type Seasons struct {
+	// Seasons Every hosted season in display order, by format (formats in order of their newest season), then newest first by start.
+	Seasons []Season `json:"seasons"`
+}
+
+// SimGame defines model for SimGame.
+type SimGame struct {
+	// Finished Over only, else null: whether it was played to its end.
+	Finished *bool        `json:"finished"`
+	GameId   string       `json:"gameId"`
+	State    SimGameState `json:"state"`
+
+	// Winner Over only, else null; the winning seat, null for a draw or an unfinished game.
+	Winner *SimGameWinner `json:"winner"`
+}
+
+// SimGameState defines model for SimGame.State.
+type SimGameState string
+
+// SimGameWinner Over only, else null; the winning seat, null for a draw or an unfinished game.
+type SimGameWinner int
+
+// SimGameInput defines model for SimGameInput.
+type SimGameInput struct {
+	// ClaudeDeck Seat 1's deck, a deck of the snapshot.
+	ClaudeDeck string `json:"claudeDeck"`
+
+	// Models Each seat's model, seat 1's first, e.g. claude-opus-5-5; each seat is labelled claude:<model>. Left out or null, both are labelled claude.
+	Models *[]string `json:"models"`
+
+	// PlayerDeck Seat 2's deck, a deck of the snapshot.
+	PlayerDeck string `json:"playerDeck"`
+
+	// RanBy Who ran it, as its record says, e.g. runner:<job id>.
+	RanBy string `json:"ranBy"`
+
+	// Seed The shuffle seed; left out or null, the game server picks one.
+	Seed *int `json:"seed"`
+
+	// Sessions The two seats' session ids (their Timewalk-Session), seat 1's first; different.
+	Sessions []string `json:"sessions"`
+
+	// Snapshot A hosted snapshot, e.g. extended-oath-trix.
+	Snapshot string `json:"snapshot"`
+}
+
+// SimGameStarted defines model for SimGameStarted.
+type SimGameStarted struct {
+	GameId string `json:"gameId"`
+}
+
+// You defines model for You.
+type You struct {
+	// Handle The handle of the caller's newest submission that has one; null when none has.
+	Handle *string `json:"handle"`
+
+	// Waiting The caller's newest waiting submission whose files include this deck's playbook; null when none is.
+	Waiting *Edit `json:"waiting"`
+
+	// Writer Whether the caller is on the writers list (may suggest an edit).
+	Writer bool `json:"writer"`
+}
+
+// Snapshot defines model for Snapshot.
+type Snapshot = string
+
 // Access defines model for Access.
 type Access = GameAccess
 
@@ -100,6 +381,9 @@ type GetLiveGameAccessParams struct {
 	// Session The calling session's id (AGENT_SESSION_ID under pi, CLAUDE_CODE_SESSION_ID under Claude Code): only the game this session owns is answered; without it, or for another session's game, 404.
 	Session *string `form:"session,omitempty" json:"session,omitempty"`
 }
+
+// StartSimGameJSONRequestBody defines body for StartSimGame for application/json ContentType.
+type StartSimGameJSONRequestBody = SimGameInput
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -184,6 +468,35 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /games/{id}/access (the `GetGameAccess` operationId).
 	GetGameAccess(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSeasons The seasons hosted games play (the hosted list, re-checked at most once a minute), each with its name, its page on timewalk.gg and its decks. Public: the signed-out front door shows it.
+	//
+	// Corresponds with GET /seasons (the `GetSeasons` operationId).
+	GetSeasons(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDeck A deck's title, role, source, decklist, How it plays and whole playbook, with the caller's own `you` block, for the season pages on play.timewalk.gg; hosted snapshots only.
+	//
+	// Corresponds with GET /seasons/{snapshot}/{deck} (the `GetDeck` operationId).
+	GetDeck(ctx context.Context, snapshot Snapshot, deck string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartSimGameWithBody A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /sim/games (the `StartSimGame` operationId).
+	StartSimGameWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartSimGame A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /sim/games (the `StartSimGame` operationId).
+	StartSimGame(ctx context.Context, body StartSimGameJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSimGame Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended unrecorded), kept a day, with whether it finished and the winning seat.
+	//
+	// Corresponds with GET /sim/games/{id} (the `GetSimGame` operationId).
+	GetSimGame(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetLiveGameAccess The same as /games/{id}/access for the caller's one live game.
@@ -206,6 +519,85 @@ func (c *Client) GetLiveGameAccess(ctx context.Context, params *GetLiveGameAcces
 // Corresponds with GET /games/{id}/access (the `GetGameAccess` operationId).
 func (c *Client) GetGameAccess(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetGameAccessRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSeasons The seasons hosted games play (the hosted list, re-checked at most once a minute), each with its name, its page on timewalk.gg and its decks. Public: the signed-out front door shows it.
+//
+// Corresponds with GET /seasons (the `GetSeasons` operationId).
+func (c *Client) GetSeasons(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSeasonsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDeck A deck's title, role, source, decklist, How it plays and whole playbook, with the caller's own `you` block, for the season pages on play.timewalk.gg; hosted snapshots only.
+//
+// Corresponds with GET /seasons/{snapshot}/{deck} (the `GetDeck` operationId).
+func (c *Client) GetDeck(ctx context.Context, snapshot Snapshot, deck string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDeckRequest(c.Server, snapshot, deck)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartSimGameWithBody A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /sim/games (the `StartSimGame` operationId).
+func (c *Client) StartSimGameWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSimGameRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartSimGame A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /sim/games (the `StartSimGame` operationId).
+func (c *Client) StartSimGame(ctx context.Context, body StartSimGameJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSimGameRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSimGame Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended unrecorded), kept a day, with whether it finished and the winning seat.
+//
+// Corresponds with GET /sim/games/{id} (the `GetSimGame` operationId).
+func (c *Client) GetSimGame(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSimGameRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -304,6 +696,148 @@ func NewGetGameAccessRequest(server string, id string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetSeasonsRequest constructs an http.Request for the GetSeasons method
+func NewGetSeasonsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/seasons"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetDeckRequest constructs an http.Request for the GetDeck method
+func NewGetDeckRequest(server string, snapshot Snapshot, deck string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "snapshot", snapshot, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "deck", deck, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/seasons/" + pathParam0 + "/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartSimGameRequest calls the generic StartSimGame builder with application/json body
+func NewStartSimGameRequest(server string, body StartSimGameJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartSimGameRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewStartSimGameRequestWithBody constructs an http.Request for the StartSimGame method, with any body, and a specified content type
+func NewStartSimGameRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/sim/games"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetSimGameRequest constructs an http.Request for the GetSimGame method
+func NewGetSimGameRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/sim/games/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -361,6 +895,41 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /games/{id}/access (the `GetGameAccess` operationId).
 	GetGameAccessWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetGameAccessResponse, error)
+
+	// GetSeasonsWithResponse The seasons hosted games play (the hosted list, re-checked at most once a minute), each with its name, its page on timewalk.gg and its decks. Public: the signed-out front door shows it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /seasons (the `GetSeasons` operationId).
+	GetSeasonsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSeasonsResponse, error)
+
+	// GetDeckWithResponse A deck's title, role, source, decklist, How it plays and whole playbook, with the caller's own `you` block, for the season pages on play.timewalk.gg; hosted snapshots only.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /seasons/{snapshot}/{deck} (the `GetDeck` operationId).
+	GetDeckWithResponse(ctx context.Context, snapshot Snapshot, deck string, reqEditors ...RequestEditorFn) (*GetDeckResponse, error)
+
+	// StartSimGameWithBodyWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /sim/games (the `StartSimGame` operationId).
+	StartSimGameWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartSimGameResponse, error)
+
+	// StartSimGameWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /sim/games (the `StartSimGame` operationId).
+	StartSimGameWithResponse(ctx context.Context, body StartSimGameJSONRequestBody, reqEditors ...RequestEditorFn) (*StartSimGameResponse, error)
+
+	// GetSimGameWithResponse Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended unrecorded), kept a day, with whether it finished and the winning seat.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /sim/games/{id} (the `GetSimGame` operationId).
+	GetSimGameWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetSimGameResponse, error)
 }
 
 // GetLiveGameAccessResponse503Headers the declared response headers of an HTTP 503 response for GetLiveGameAccess
@@ -515,6 +1084,240 @@ func (r GetGameAccessResponse) ContentType() string {
 	return ""
 }
 
+type GetSeasonsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Seasons
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSeasonsResponse) GetJSON200() *Seasons {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSeasonsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSeasonsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSeasonsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSeasonsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetDeckResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DeckPage
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDeckResponse) GetJSON200() *DeckPage {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetDeckResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetDeckResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetDeckResponse) GetJSON503() *Error {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDeckResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDeckResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDeckResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDeckResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartSimGameResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SimGameStarted
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartSimGameResponse) GetJSON201() *SimGameStarted {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r StartSimGameResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r StartSimGameResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r StartSimGameResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r StartSimGameResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r StartSimGameResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartSimGameResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartSimGameResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartSimGameResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSimGameResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SimGame
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSimGameResponse) GetJSON200() *SimGame {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetSimGameResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetSimGameResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetSimGameResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSimGameResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSimGameResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSimGameResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSimGameResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetLiveGameAccessWithResponse The same as /games/{id}/access for the caller's one live game.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -539,6 +1342,71 @@ func (c *ClientWithResponses) GetGameAccessWithResponse(ctx context.Context, id 
 		return nil, err
 	}
 	return ParseGetGameAccessResponse(rsp)
+}
+
+// GetSeasonsWithResponse The seasons hosted games play (the hosted list, re-checked at most once a minute), each with its name, its page on timewalk.gg and its decks. Public: the signed-out front door shows it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /seasons (the `GetSeasons` operationId).
+func (c *ClientWithResponses) GetSeasonsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSeasonsResponse, error) {
+	rsp, err := c.GetSeasons(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSeasonsResponse(rsp)
+}
+
+// GetDeckWithResponse A deck's title, role, source, decklist, How it plays and whole playbook, with the caller's own `you` block, for the season pages on play.timewalk.gg; hosted snapshots only.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /seasons/{snapshot}/{deck} (the `GetDeck` operationId).
+func (c *ClientWithResponses) GetDeckWithResponse(ctx context.Context, snapshot Snapshot, deck string, reqEditors ...RequestEditorFn) (*GetDeckResponse, error) {
+	rsp, err := c.GetDeck(ctx, snapshot, deck, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDeckResponse(rsp)
+}
+
+// StartSimGameWithBodyWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /sim/games (the `StartSimGame` operationId).
+func (c *ClientWithResponses) StartSimGameWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartSimGameResponse, error) {
+	rsp, err := c.StartSimGameWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartSimGameResponse(rsp)
+}
+
+// StartSimGameWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /sim/games (the `StartSimGame` operationId).
+func (c *ClientWithResponses) StartSimGameWithResponse(ctx context.Context, body StartSimGameJSONRequestBody, reqEditors ...RequestEditorFn) (*StartSimGameResponse, error) {
+	rsp, err := c.StartSimGame(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartSimGameResponse(rsp)
+}
+
+// GetSimGameWithResponse Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended unrecorded), kept a day, with whether it finished and the winning seat.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /sim/games/{id} (the `GetSimGame` operationId).
+func (c *ClientWithResponses) GetSimGameWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetSimGameResponse, error) {
+	rsp, err := c.GetSimGame(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSimGameResponse(rsp)
 }
 
 // ParseGetLiveGameAccessResponse parses an HTTP response from a GetLiveGameAccessWithResponse call
@@ -670,6 +1538,180 @@ func ParseGetGameAccessResponse(rsp *http.Response) (*GetGameAccessResponse, err
 			headers.RetryAfter = &value
 		}
 		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetSeasonsResponse parses an HTTP response from a GetSeasonsWithResponse call
+func ParseGetSeasonsResponse(rsp *http.Response) (*GetSeasonsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSeasonsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Seasons
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDeckResponse parses an HTTP response from a GetDeckWithResponse call
+func ParseGetDeckResponse(rsp *http.Response) (*GetDeckResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDeckResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeckPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartSimGameResponse parses an HTTP response from a StartSimGameWithResponse call
+func ParseStartSimGameResponse(rsp *http.Response) (*StartSimGameResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartSimGameResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SimGameStarted
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSimGameResponse parses an HTTP response from a GetSimGameWithResponse call
+func ParseGetSimGameResponse(rsp *http.Response) (*GetSimGameResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSimGameResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SimGame
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	}
 
 	return response, nil

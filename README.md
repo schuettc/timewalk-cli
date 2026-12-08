@@ -99,6 +99,29 @@ The prompts are in `internal/review/prompts/` and embedded in the binary. `api/g
 
 In Claude Code, `/timewalk note <text>` runs `timewalk note` with no Claude turn and tells Claude the note.
 
+## Run Claude against Claude
+
+`timewalk sim` plays simulated games: hosted games whose two seats are both Claude, from a queue on your machine. The API starts each game's server as for any hosted game; your machine starts one headless `claude -p` per seat (claude from the PATH, or `CLAUDE_BIN`), each with `timewalk channel` as its one MCP server on a session of its own, and each game is recorded in the game store with both seats `claude:<model>` and `ran_by` `runner:<job id>`.
+
+What you need: this CLI signed in with `timewalk login` as a writer, and Claude Code signed in on the same machine. Nothing else: the decks and playbooks come from the hosted content, and the seat configurations (`internal/sim/seats/configs/`, copied from timewalk-table's `configs/` with `just sim-seats <timewalk-table dir>`, with its role agents and strategy guide) ship inside the CLI.
+
+```sh
+timewalk sim add <snapshot> <deck> <deck> [--seed <n>] [--games <n>] [--config <name>] [--review]   # queue a job (default 1 game, a fresh seed each, opus-all)
+timewalk sim vet <snapshot> <deck> <deck> [--seeds <n>]   # vet a matchup: per fresh seed (default 4), two 3-game jobs at the front, one with each deck in seat 2
+timewalk sim list [--all]                                  # the jobs not done (--all: every job), and the pause if one stands
+timewalk sim remove <id>                                   # drop a job
+timewalk sim resume                                        # clear the usage guard's pause
+timewalk sim run                                           # the runner: leave it going in a terminal
+```
+
+`add` and `vet` check the snapshot and its decks against the API's `/seasons` and the configuration against the ones the CLI carries. A seedless job swaps its decks' seats from game to game; a seeded one keeps its first deck in seat 1, so every game deals the same hands.
+
+`timewalk sim run` keeps up to `max_games` games going (default 3) and starts the next as one ends: the queue's front first, else a filler game, the hosted seasons' pairing with the fewest finished runner games at opus-all in the store. With nothing to start it looks at the queue every 5 seconds, so a game you add starts within seconds. It prints a line as each game starts and ends. Ctrl-C starts nothing more and waits for the running games to end and count; a second Ctrl-C stops them, and they go back on their jobs. A second `timewalk sim run` on the same machine is refused, naming the first one's pid. A job queued on one machine plays only there.
+
+A finished game counts toward its job's record; an unfinished one toward its end only; a game refused (every game server in use, a seat's usage rejected, a Claude not signed in) goes back on its job uncounted. After each game the usage guard reads each seat's last rate-limit event: rejected, or utilization at or above `pause_at`, pauses the runner until the reset. A Claude that isn't signed in, a seat's claude that can't start or stops at once (before it answers a decision, or within a minute), or the API refusing the runner, pauses it until `timewalk sim resume`. `run` refuses to start when the claude it would run can't be found. Closing the terminal (SIGHUP) or SIGTERM stops the running games as a second Ctrl-C does.
+
+Everything is under `~/.timewalk/sim/`: `queue.jsonl` (written whole under `queue.lock`), `settings.json` (`{"max_games": 3, "pause_at": 0.9, "calendar": "<timewalk>/deals/calendar.json"}`, any left out taking its default, plus `deals_ahead` (2) and `filler` (true)), `pause.json`, `deals.json`, `run.lock`, and `games/<id>/` with each seat's transcript, stderr and the game's `sim.log`. With `calendar` set, the runner reads it every minute and queues each Daily Shuffle day dropping within 3 days once, at the front: its par runs (3 games on its seed) and 10 games on other seeds; a day with a difficulty gets no par job, since its vetting games are its par games. Without it, as on every helper's runner, no par games are queued.
+
 ## Build
 
 ```sh
@@ -120,6 +143,7 @@ Each release bakes its channel's values in with `-ldflags -X` on
 - `internal/auth`: Clerk sign-in (PKCE loopback, device code), the token file and its refresh.
 - `internal/review`: the review after a finished game (`timewalk games review`): its prompts, the claude run, review.json and review.md.
 - `internal/api`: calls the timewalk API's MCP tools with the bearer token and the session's `Timewalk-Session` header.
+- `internal/sim`: `timewalk sim`: one simulated game (`game.go`), a seat's configuration and prompts (`seat.go`, `seats/`), the queue, guard, filler, deals and the runner.
 - `internal/session`: which pi or Claude Code session this is, by the family's rule (`tools-common/harness`).
 - `internal/update`: `timewalk update`, from the channel's manifest on get.timewalk.gg.
 - `internal/buildinfo`: the values set at build time.

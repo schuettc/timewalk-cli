@@ -44,16 +44,7 @@ const liveAccessRoute = "games/live/access"
 // LiveGameAccess asks for the access of the caller's one live game, when
 // the harness session named session owns it; any other answers ErrNoLiveGame.
 func (c AccessClient) LiveGameAccess(ctx context.Context, session string) (GameAccess, error) {
-	doer := c.HTTP
-	if doer == nil {
-		doer = &http.Client{Timeout: 30 * time.Second}
-	}
-	client, err := httpapi.NewClientWithResponses(strings.TrimSuffix(c.URL, "/")+"/",
-		httpapi.WithHTTPClient(doer),
-		httpapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
-			req.Header.Set("Authorization", "Bearer "+c.Token)
-			return nil
-		}))
+	client, err := routesClient(c.URL, c.Token, c.HTTP)
 	if err != nil {
 		return GameAccess{}, err
 	}
@@ -85,4 +76,28 @@ func (c AccessClient) LiveGameAccess(ctx context.Context, session string) (GameA
 	default:
 		return GameAccess{}, fmt.Errorf("GET %s: %s: %.200s", liveAccessRoute, res.Status(), res.Body)
 	}
+}
+
+// routesClient is the generated client for the API's origin url, sending
+// token as the bearer when there is one; a nil doer has a 30s timeout.
+func routesClient(url, token string, doer *http.Client) (*httpapi.ClientWithResponses, error) {
+	if doer == nil {
+		doer = &http.Client{Timeout: 30 * time.Second}
+	}
+	return httpapi.NewClientWithResponses(strings.TrimSuffix(url, "/")+"/",
+		httpapi.WithHTTPClient(doer),
+		httpapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+			return nil
+		}))
+}
+
+// errorText is an error answer's words: its JSON error, else its body.
+func errorText(e *httpapi.Error, body []byte) string {
+	if e != nil && e.Error != "" {
+		return e.Error
+	}
+	return strings.TrimSpace(string(body))
 }

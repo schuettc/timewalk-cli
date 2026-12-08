@@ -1,0 +1,11 @@
+{
+  "name": "sonnet-medium",
+  "orchestrator": { "model": "claude-sonnet-5-5", "effort": "medium" },
+  "roles": {
+    "mulligan": { "model": "claude-sonnet-5-5", "effort": "medium" },
+    "combat": { "model": "claude-sonnet-5-5", "effort": "medium" },
+    "main": { "model": "claude-sonnet-5-5", "effort": "medium" },
+    "rest": { "model": "claude-sonnet-5-5", "effort": "medium" },
+    "respond": { "model": "claude-sonnet-5-5", "effort": "medium" }
+  }
+}

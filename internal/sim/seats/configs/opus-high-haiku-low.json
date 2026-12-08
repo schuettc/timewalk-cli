@@ -1,0 +1,11 @@
+{
+  "name": "opus-high-haiku-low",
+  "orchestrator": { "model": "claude-opus-5-5", "effort": "high" },
+  "roles": {
+    "mulligan": { "model": "claude-haiku-5-5", "effort": "low" },
+    "combat": { "model": "claude-haiku-5-5", "effort": "low" },
+    "main": { "model": "claude-haiku-5-5", "effort": "low" },
+    "rest": { "model": "claude-haiku-5-5", "effort": "low" },
+    "respond": { "model": "claude-haiku-5-5", "effort": "low" }
+  }
+}

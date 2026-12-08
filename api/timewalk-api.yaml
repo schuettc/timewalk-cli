@@ -1,5 +1,8 @@
 # Copied (below this header) from timewalk-table's api/timewalk-api.yaml at commit
-# 16a89c4a91b97333d05bbdbb148f5482266b1f86 (main), the access routes only. timewalk-table is the source: change it there first, copy it here again with this header's commit updated, then run `just api-gen`.
+# 4dcf4a4d9108a436c814cdcf20c1fd51b2b77f52 (main, #110), only the routes the CLI calls: the access routes (/games/{id}/access,
+# /games/live/access), /sim/games, /sim/games/{id}, /seasons and /seasons/{snapshot}/{deck}, and the components they
+# reference. timewalk-table is the source: change it there first, copy it here again with this header's commit and
+# routes updated, then run `just api-gen`.
 # `just verify` fails when internal/api/httpapi/access.gen.go is not what this file generates.
 
 openapi: 3.1.0
@@ -11,12 +14,29 @@ info:
     identifier: GPL-3.0-or-later
   description: |
     The timewalk API's routes beside its MCP endpoint (/mcp): a hosted game's access, for the board page
-    (https://play.timewalk.gg/g/<id>) and `timewalk watch`. Every route needs a Clerk token of any kind (the CLI's,
-    Claude's connector's or the board's session token) from a user on the writers list, and answers only the game's
-    owner (the player who started it). CORS allows the board's origin.
+    (https://play.timewalk.gg/g/<id>) and `timewalk watch`, the board's calls to its game server, and the front door's
+    reads (https://play.timewalk.gg/). The game routes need a Clerk token from a user on the writers list, and answer
+    only the game's owner (the player who started it): the access routes take any kind (the CLI's, Claude's
+    connector's or the board's session token), the play route the board's only. The /me/ routes take any signed-in
+    token of any kind and answer only its own user, whatever the query string names. /games/{id}/recorded and
+    /games/{id}/replay take any signed-in token and answer any recorded hosted game to whoever has its link (only
+    the caller's own notes), with one 404 for a game not recorded, not hosted or a malformed id. The
+    /seasons/{snapshot} routes take any signed-in token; /seasons alone is public and needs no token. The /deals/
+    routes take any signed-in token and answer any deal to anyone, never a Daily Shuffle not yet dropped. The
+    /sim/games routes take the CLI's or the connector's token: POST /sim/games a writer's only, GET /sim/games/{id}
+    the game's own player only. The
+    /tournaments routes take any signed-in token and answer anyone's runs, by a run's link or a seed code, and every
+    finished run in a format's standings. /matches/{id} answers any match to anyone who has its link. The routes a
+    shared link opens (/games/{id}/recorded and /replay, /matches/{id}, /tournaments/{id}, /tournaments/seed/{code}
+    and /deals/{snapshot}/{claudeDeck}/{playerDeck}/{seed}) also answer a request with no Authorization header, with
+    nothing of a player's own (no notes, no saved name, nothing marked yours, no lists of a match under way) and
+    cache-control public, max-age=60; a header that is present but bad is still a 401. /me/art alone
+    also takes a Clerk session token from timewalk.gg (its print dialog) or dev.timewalk.gg. CORS allows the board's
+    origin, timewalk.gg's and dev.timewalk.gg's.
 
     cloud/src/api.gen.ts is generated from this file (just cloud-api-gen) and the handler's answers are typed by it;
-    the timewalk CLI generates its client from it. Change them together.
+    the timewalk CLI generates its client from it (its copy needs the access routes only, not the play route).
+    Change them together.
 servers:
   - url: https://mcp.timewalk.gg
 security:
@@ -85,7 +105,138 @@ paths:
                 $ref: "#/components/schemas/Error"
         "503":
           $ref: "#/components/responses/Starting"
+  /seasons:
+    get:
+      operationId: getSeasons
+      summary: >-
+        The seasons hosted games play (the hosted list, re-checked at most once a minute), each with its name, its page
+        on timewalk.gg and its decks. Public: the signed-out front door shows it.
+      security: []
+      responses:
+        "200":
+          description: The hosted seasons.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seasons"
+  /seasons/{snapshot}/{deck}:
+    get:
+      operationId: getDeck
+      summary: >-
+        A deck's title, role, source, decklist, How it plays and whole playbook, with the caller's own `you` block, for
+        the season pages on play.timewalk.gg; hosted snapshots only.
+      parameters:
+        - $ref: "#/components/parameters/Snapshot"
+        - name: deck
+          in: path
+          required: true
+          description: The deck's folder, e.g. oath-of-druids.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The deck.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeckPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'No hosted season, or no such deck in it: `{"error": "no hosted season <s>"}` or `{"error": "no deck <d> in <s>"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /sim/games:
+    post:
+      operationId: startSimGame
+      summary: >-
+        A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run).
+        The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then
+        played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same
+        play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is,
+        with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is
+        left out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SimGameInput"
+      responses:
+        "201":
+          description: The game's MicroVM is launched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimGameStarted"
+        "400":
+          description: Refused, with the reason (a body that isn't a sim game, a snapshot not hosted, a deck not in it).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          description: Not on the writers list, or the board's session token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: 'The MicroVM quota is full: `{"error": "all game servers are in use; try again in a few minutes"}`. Nothing is started.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /sim/games/{id}:
+    get:
+      operationId: getSimGame
+      summary: >-
+        Where the caller's simulated game stands, for the runner to wait on: starting until its game server has
+        answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended
+        unrecorded), kept a day, with whether it finished and the winning seat.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The game's id from POST /sim/games.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Its state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimGame"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          description: The board's session token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such simulated game of the caller's (another's, a malformed id, or one over for more than a day).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
+  parameters:
+    Snapshot:
+      name: snapshot
+      in: path
+      required: true
+      description: The snapshot's folder, e.g. extended-oath-trix.
+      schema:
+        type: string
   securitySchemes:
     clerk:
       type: http
@@ -118,7 +269,7 @@ components:
     GameAccess:
       type: object
       additionalProperties: false
-      required: [gameId, endpoint, seat, token, expiresAt, boardUrl, state]
+      required: [gameId, endpoint, seat, token, expiresAt, boardUrl, state, mats]
       properties:
         gameId:
           type: string
@@ -147,6 +298,274 @@ components:
             wakes it) or ended (stopping; the game is being recorded).
           type: string
           enum: [starting, running, suspended, ended]
+        mats:
+          description: >-
+            Each side's playmat: the player's by their deck, then the game's snapshot, then their default
+            (GET /me/mats), and Claude's the same way from its committed list; null for none (the board's gradient).
+            A missing or unreadable mats file is the player's null, never an error.
+          type: object
+          additionalProperties: false
+          required: [you, claude, dim]
+          properties:
+            you:
+              oneOf:
+                - $ref: "#/components/schemas/MatShown"
+                - type: "null"
+            claude:
+              oneOf:
+                - $ref: "#/components/schemas/MatShown"
+                - type: "null"
+            dim:
+              description: The player's dim level, 0 to 0.8 (0.45 when they have saved none).
+              type: number
+    MatShown:
+      type: object
+      additionalProperties: false
+      required: [name, image, from]
+      properties:
+        name:
+          type: string
+        image:
+          description: A presigned link to the mat's picture, good for the token's 60 minutes.
+          type: string
+        from:
+          description: >-
+            Which assignment chose it: the deck's (deck), the game's snapshot's (snapshot), or the default (default).
+          type: string
+          enum: [deck, snapshot, default]
+        frame:
+          $ref: "#/components/schemas/MatFrame"
+        reason:
+          description: Claude's one line on why it plays this mat; Claude's mat only.
+          type: string
+    Edit:
+      type: object
+      additionalProperties: false
+      required: [id, snapshot, state, files, submittedAt]
+      properties:
+        id:
+          type: string
+        snapshot:
+          type: string
+        state:
+          type: string
+          enum: [waiting, taken, declined]
+        files:
+          description: The files' paths in the timewalk repo.
+          type: array
+          items:
+            type: string
+        submittedAt:
+          type: string
+          format: date-time
+        note:
+          description: The sender's note.
+          type: string
+        stateNote:
+          description: "The maintainer's note: the pull request's link when taken, why when declined."
+          type: string
+    MatFrame:
+      description: >-
+        What of an uploaded picture shows on the 24 x 14 mat: the picture covers the mat, zoomed by scale (1 to 4), with
+        the mat's centre at x and y, fractions (0 to 1) of the picture's width and height.
+      type: object
+      additionalProperties: false
+      required: [x, y, scale]
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+        scale:
+          type: number
+          minimum: 1
+          maximum: 4
+    Season:
+      type: object
+      additionalProperties: false
+      required: [snapshot, name, title, format, site, reference, tagline, start, decks]
+      properties:
+        snapshot:
+          description: The snapshot's folder, e.g. extended-oath-trix.
+          type: string
+        name:
+          description: The season's name (snapshot.json's name), e.g. Oath-Trix; null when it has none.
+          type: [string, "null"]
+        title:
+          description: snapshot.json's title, e.g. 2001–2002.
+          type: string
+        format:
+          type: string
+        site:
+          description: The season's page on timewalk.gg.
+          type: string
+        reference:
+          description: "The format and the months the season covers, from its first date window's start to its last window's last day, the day before its exclusive end (atlas/windows/<format>.json), e.g. Modern · Jun–Aug 2019."
+          type: string
+        tagline:
+          description: snapshot.json's tagline, one line on what defined the season; null when it has none.
+          type: [string, "null"]
+        start:
+          description: The season's first window's start date, e.g. 2019-06-14.
+          type: string
+        decks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [slug, title]
+            properties:
+              slug:
+                type: string
+              title:
+                type: string
+    Seasons:
+      type: object
+      additionalProperties: false
+      required: [seasons]
+      properties:
+        seasons:
+          type: array
+          description: Every hosted season in display order, by format (formats in order of their newest season), then newest first by start.
+          items:
+            $ref: "#/components/schemas/Season"
+    SeasonHead:
+      type: object
+      additionalProperties: false
+      required: [snapshot, name, title, format, site, reference, tagline, start]
+      properties:
+        snapshot:
+          description: The snapshot's folder, e.g. extended-oath-trix.
+          type: string
+        name:
+          description: The season's name (snapshot.json's name), e.g. Oath-Trix; null when it has none.
+          type: [string, "null"]
+        title:
+          description: snapshot.json's title, e.g. 2001–2002.
+          type: string
+        format:
+          type: string
+        site:
+          description: The season's page on timewalk.gg.
+          type: string
+        reference:
+          description: "The format and the months the season covers, from its first date window's start to its last window's last day, the day before its exclusive end (atlas/windows/<format>.json), e.g. Modern · Jun–Aug 2019."
+          type: string
+        tagline:
+          description: snapshot.json's tagline, one line on what defined the season; null when it has none.
+          type: [string, "null"]
+        start:
+          description: The season's first window's start date, e.g. 2019-06-14.
+          type: string
+    You:
+      type: object
+      additionalProperties: false
+      required: [writer, handle, waiting]
+      properties:
+        writer:
+          description: Whether the caller is on the writers list (may suggest an edit).
+          type: boolean
+        handle:
+          description: The handle of the caller's newest submission that has one; null when none has.
+          type: [string, "null"]
+        waiting:
+          description: The caller's newest waiting submission whose files include this deck's playbook; null when none is.
+          oneOf:
+            - $ref: "#/components/schemas/Edit"
+            - type: "null"
+    DeckPage:
+      type: object
+      additionalProperties: false
+      required: [season, slug, title, role, source, decklist, prose, playbook, you]
+      properties:
+        season:
+          $ref: "#/components/schemas/SeasonHead"
+        slug:
+          type: string
+        title:
+          type: string
+        role:
+          description: "deck.md's frontmatter role; null when it has none."
+          type: [string, "null"]
+        source:
+          description: "Who played it, where and how it finished; null when deck.md names none."
+          type: [string, "null"]
+        decklist:
+          description: "The fenced block under deck.md's ## Decklist, without its fences; null when it has none."
+          type: [string, "null"]
+        prose:
+          description: "prose.md without its ## How it plays heading; null when the deck has no prose.md."
+          type: [string, "null"]
+        playbook:
+          description: playbook.md whole, frontmatter included, as the editor sends it back.
+          type: string
+        you:
+          $ref: "#/components/schemas/You"
+    SimGameInput:
+      type: object
+      additionalProperties: false
+      required: [snapshot, claudeDeck, playerDeck, ranBy, sessions]
+      properties:
+        snapshot:
+          type: string
+          description: A hosted snapshot, e.g. extended-oath-trix.
+        claudeDeck:
+          type: string
+          description: Seat 1's deck, a deck of the snapshot.
+        playerDeck:
+          type: string
+          description: Seat 2's deck, a deck of the snapshot.
+        seed:
+          type: [integer, "null"]
+          minimum: 0
+          description: The shuffle seed; left out or null, the game server picks one.
+        ranBy:
+          type: string
+          pattern: "^runner:\\S+$"
+          description: Who ran it, as its record says, e.g. runner:<job id>.
+        sessions:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+          description: The two seats' session ids (their Timewalk-Session), seat 1's first; different.
+        models:
+          type: [array, "null"]
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+            pattern: "^\\S+$"
+          description: Each seat's model, seat 1's first, e.g. claude-opus-5-5; each seat is labelled claude:<model>. Left out or null, both are labelled claude.
+    SimGameStarted:
+      type: object
+      additionalProperties: false
+      required: [gameId]
+      properties:
+        gameId:
+          type: string
+    SimGame:
+      type: object
+      additionalProperties: false
+      required: [gameId, state, finished, winner]
+      properties:
+        gameId:
+          type: string
+        state:
+          type: string
+          enum: [starting, playing, over]
+        finished:
+          type: [boolean, "null"]
+          description: "Over only, else null: whether it was played to its end."
+        winner:
+          type: [integer, "null"]
+          enum: [1, 2, null]
+          description: Over only, else null; the winning seat, null for a draw or an unfinished game.
     Error:
       type: object
       additionalProperties: false
