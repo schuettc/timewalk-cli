@@ -41,13 +41,13 @@ You play on the board; Claude moves by itself when it's its turn.
 
 The game plays close to that season's rules: mana burn is on, and mulligans are the Paris mulligan. One rule isn't enforced: combat damage doesn't use the stack, so a blocker can't deal its damage and then be sacrificed.
 
-To stop, press **Concede** on the board. It offers two choices: **Concede (Claude wins)**, which ends the game as Claude's win, or **End without a winner**, which saves the game as unfinished.
+To stop, press **Concede** on the board. It asks what you mean: **Concede · Claude wins** ends the game as Claude's win, **End without a winner** saves it as unfinished, and **Keep playing** goes back to the game.
 
 A game you leave alone for two hours ends by itself and is saved.
 
 ## 6. Leave notes
 
-When Claude plays a move you think is wrong, say so: press **Note for Claude**, beside Concede on the board, and write it in your own words, for example `Claude should have held Force of Will for my Living Death`. The note is saved against the move the game was at, and the game's review reads it. You can leave notes after the game too, from the game's page.
+When Claude plays a move you think is wrong, say so: press **Note for Claude**, beside Concede on the board, and write it in your own words, for example `Claude should have held Force of Will for my Living Death`. The note is saved against the move the game was at, and the game's review reads it. When the game is over, the board shows a note box too, so you can leave notes after the last move.
 
 ## 7. What happens to your notes
 
@@ -57,7 +57,7 @@ Want to improve a deck or a playbook? play.timewalk.gg/contribute says how.
 
 ## Playing from Claude Code or pi
 
-You can also play with Claude running in your own Claude Code (or pi) session, with a playbook for its deck. You still play on the board page in your browser, and notes and endings work as above. The steps to get started are also at [play.timewalk.gg/start](https://play.timewalk.gg/start).
+You can also play with Claude running in your own Claude Code (or pi) session, with a playbook for its deck. You still play on the board page in your browser, and notes and endings work as above.
 
 ### Install timewalk
 
