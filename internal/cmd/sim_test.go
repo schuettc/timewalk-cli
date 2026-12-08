@@ -191,6 +191,8 @@ func TestSimRunRefusesWhileAnotherRunnerHoldsTheLock(t *testing.T) {
 	}
 	_, _ = f.WriteString("4242\n")
 	t.Setenv(auth.EnvToken, fakeJWT())
+	// The runner checks for claude before its lock: any program that exists will do here.
+	t.Setenv("CLAUDE_BIN", os.Args[0])
 	_, err = simRun(t, "run")
 	if err == nil || !strings.Contains(err.Error(), "pid 4242") {
 		t.Fatalf("run = %v", err)
