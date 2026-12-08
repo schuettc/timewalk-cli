@@ -134,6 +134,8 @@ func TestAClaudeThatExitsEarlyEndsTheGameThroughTheAPI(t *testing.T) {
 	s := newGameSetup(t)
 	t.Setenv("FAKE_MODE1", "exit")
 	t.Setenv("FAKE_ERROR1", "API Error: 500 overloaded")
+	t.Setenv("FAKE_CHOSE1", "1") // it answered a decision
+	s.opts.EarlyExit = time.Millisecond
 	r := Play(context.Background(), s.opts, Game{Job: "j-1", Snapshot: "extended-oath-trix", Decks: [2]string{"oath", "trix"}, Config: "baseline"})
 	if r.Outcome != Unfinished || r.Stopped == nil || r.Stopped.Seat != 1 || r.Stopped.Error != "API Error: 500 overloaded" {
 		t.Fatalf("result = %+v", r)
@@ -270,5 +272,42 @@ func TestLastErrorAndRateLimitReadTheTranscript(t *testing.T) {
 	}
 	if rl := lastRateLimit(tr); rl != nil {
 		t.Errorf("no event, got %+v", rl)
+	}
+}
+
+func TestASeatThatStopsAtOnceIsRefusedNamingItsError(t *testing.T) {
+	s := newGameSetup(t)
+	t.Setenv("FAKE_MODE2", "exit")
+	t.Setenv("FAKE_ERROR2", "MCP server timewalk-table failed to start")
+	r := Play(context.Background(), s.opts, Game{Job: "j-1", Snapshot: "extended-oath-trix", Decks: [2]string{"oath", "trix"}, Config: "baseline"})
+	if r.Outcome != Refused || r.Refusal != RefusedSeat || !strings.Contains(r.Why, "MCP server timewalk-table failed to start") || !strings.Contains(r.Why, "seat 2") {
+		t.Fatalf("result = %+v", r)
+	}
+	if len(s.api.ended) != 1 {
+		t.Errorf("end_game calls = %v", s.api.ended)
+	}
+	// one that answered a decision but stopped within EarlyExit stops at once too
+	t.Setenv("FAKE_CHOSE2", "1")
+	r = Play(context.Background(), s.opts, Game{Job: "j-1", Snapshot: "extended-oath-trix", Decks: [2]string{"oath", "trix"}, Config: "baseline"})
+	if r.Outcome != Refused || r.Refusal != RefusedSeat {
+		t.Fatalf("within EarlyExit: %+v", r)
+	}
+}
+
+func TestASeatWhoseClaudeCannotStartIsRefused(t *testing.T) {
+	s := newGameSetup(t)
+	s.opts.ClaudeBin = filepath.Join(t.TempDir(), "no-claude")
+	r := Play(context.Background(), s.opts, Game{Job: "j-1", Snapshot: "extended-oath-trix", Decks: [2]string{"oath", "trix"}, Config: "baseline"})
+	if r.Outcome != Refused || r.Refusal != RefusedSeat || !strings.Contains(r.Why, "no-claude") {
+		t.Fatalf("result = %+v", r)
+	}
+	if len(s.api.ended) != 1 {
+		t.Errorf("the started game was not ended: %v", s.api.ended)
+	}
+}
+
+func TestEndWaitOutlastsTheAPIsStaleClaimAndItsSweep(t *testing.T) {
+	if DefaultEndWait < 20*time.Minute {
+		t.Errorf("DefaultEndWait = %s: the API's 10-minute stale claim and 5-minute sweep can take longer", DefaultEndWait)
 	}
 }

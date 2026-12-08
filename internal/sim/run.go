@@ -57,7 +57,6 @@ type running struct {
 	job      string
 	snapshot string
 	decks    [2]string
-	id       string
 }
 
 type ended struct {
@@ -310,7 +309,8 @@ func (r *Runner) launch(ctx context.Context, done chan ended, job string, g Game
 }
 
 // ended counts a game on its job, prints its line and runs the guard; it
-// says whether the next start should be held (the API couldn't start it).
+// says whether the next start should be held (the API couldn't start it, or
+// a seat's usage was refused with no reset to pause until).
 func (r *Runner) ended(e ended, settings Settings) bool {
 	res, job := e.res, e.run.job
 	name := res.ID
@@ -365,6 +365,8 @@ func (r *Runner) ended(e ended, settings Settings) bool {
 	switch res.Refusal {
 	case RefusedSignedOut:
 		pause = &Pause{Reason: fmt.Sprintf("Claude isn't signed in where the runner runs (%q): sign it in, then timewalk sim resume", stoppedError(res)), ResetsAt: Never, At: isoTime(now)}
+	case RefusedSeat:
+		pause = &Pause{Reason: fmt.Sprintf("%s: fix it, then timewalk sim resume", res.Why), ResetsAt: Never, At: isoTime(now)}
 	case RefusedTimewalk:
 		pause = &Pause{Reason: fmt.Sprintf("timewalk refused the runner (%s): sign in with timewalk login, or ask to be on the writers list, then timewalk sim resume", res.Why), ResetsAt: Never, At: isoTime(now)}
 	}
@@ -376,7 +378,7 @@ func (r *Runner) ended(e ended, settings Settings) bool {
 			}
 		}
 	}
-	return res.Refusal == RefusedQuota || res.Refusal == RefusedStart
+	return res.Refusal == RefusedQuota || res.Refusal == RefusedStart || res.Refusal == RefusedUsage
 }
 
 func stoppedError(res Result) string {

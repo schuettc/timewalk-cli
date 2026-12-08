@@ -10,7 +10,10 @@
 #     when the game reads over), prints a success result and exits 0.
 #   exit: prints an error result whose text is FAKE_ERROR<n> and exits 1.
 #   linger: waits for ./over, then runs until it is sent SIGTERM.
+#   family: starts a child (sleep 30, its pid in seat<n>.child), then as linger.
 #   hang: ignores SIGTERM and never exits.
+# FAKE_CHOSE<n>, when set, first prints a choose call, as a seat that answered
+# a decision.
 set -eu
 seat=""
 prev=""
@@ -32,6 +35,10 @@ eval "rl=\${FAKE_RATE_LIMIT$seat:-}"
 if [ -n "$rl" ]; then
   echo "$rl"
 fi
+eval "chose=\${FAKE_CHOSE$seat:-}"
+if [ -n "$chose" ]; then
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__timewalk-table__choose","input":{"options":[0]}}]}}'
+fi
 eval "mode=\${FAKE_MODE$seat:-play}"
 eval "err=\${FAKE_ERROR$seat:-the seat stopped}"
 wait_over() {
@@ -48,6 +55,12 @@ case "$mode" in
     exit 1 ;;
   hang)
     trap '' TERM
+    while :; do sleep 0.05; done ;;
+  family)
+    sleep 30 &
+    echo $! >"$out/seat$seat.child"
+    wait_over
+    trap 'exit 143' TERM
     while :; do sleep 0.05; done ;;
   linger)
     wait_over

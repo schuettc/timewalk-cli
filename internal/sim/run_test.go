@@ -343,3 +343,32 @@ func TestWithACalendarItsDaysArePlayedFirst(t *testing.T) {
 		t.Errorf("first game %+v, want the par run", g.g)
 	}
 }
+
+func TestASeatThatStopsAtOnceStopsTheRunnerUntilResume(t *testing.T) {
+	s := newRunSetup(t, `{"max_games": 1}`)
+	j := job("j-abc123", [2]string{"oath", "trix"})
+	j.Games = 3
+	s.add(j)
+	s.start()
+	s.next().res <- Result{Outcome: Refused, Refusal: RefusedSeat, Why: "seat 1's claude stopped at once: MCP server failed", Stopped: &Stop{Seat: 1, Error: "MCP server failed"}}
+	s.waitFor("the pause", func() bool {
+		p, _ := s.st.StandingPause(time.Now())
+		return p != nil && p.ResetsAt == Never && strings.Contains(p.Reason, "MCP server failed") && strings.Contains(p.Reason, "timewalk sim resume")
+	})
+	s.none(150 * time.Millisecond)
+	if got := s.job("j-abc123"); got.Finished+got.Played != 0 {
+		t.Errorf("the game counted: %+v", got)
+	}
+}
+
+func TestAUsageRefusalWithNoResetHoldsTheNextStart(t *testing.T) {
+	s := newRunSetup(t, `{"max_games": 1}`)
+	s.add(job("j-abc123", [2]string{"oath", "trix"}))
+	s.start()
+	s.next().res <- Result{Outcome: Refused, Refusal: RefusedUsage, Why: "seat 2's usage was rejected"}
+	at := time.Now()
+	s.next()
+	if waited := time.Since(at); waited < 100*time.Millisecond {
+		t.Errorf("the next start came %s after a usage refusal", waited)
+	}
+}

@@ -10,10 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/schuettc/timewalk-cli/internal/api"
@@ -39,8 +37,12 @@ const (
 	// before it counts as stopping early.
 	DefaultSettle = 15 * time.Second
 	// DefaultEndWait is how long a game ended through the API may take to read
-	// over: the sweep records one within five minutes.
-	DefaultEndWait = 10 * time.Minute
+	// over: the API's claim on a game goes stale after ten minutes, and its
+	// sweep records the game within five more.
+	DefaultEndWait = 20 * time.Minute
+	// DefaultEarlyExit is how long a seat must run for its exit not to count
+	// as stopping at once.
+	DefaultEarlyExit = time.Minute
 )
 
 // API is what a game and the runner need of the timewalk API.
@@ -153,6 +155,9 @@ type Options struct {
 	Log func(string)
 
 	WindUp, KillAfter, Poll, Settle, EndWait time.Duration
+	// EarlyExit is how long a seat must have run for its exit not to count as
+	// stopping at once (60 s).
+	EarlyExit time.Duration
 }
 
 // Outcome is how a game counts on its job.
@@ -184,6 +189,10 @@ const (
 	RefusedSignedOut Refusal = "signed-out"
 	// RefusedStopped: the runner stopped it (a second Ctrl-C).
 	RefusedStopped Refusal = "stopped"
+	// RefusedSeat: a seat's claude could not start, or stopped at once (before
+	// it answered a decision, or within EarlyExit): every game would fail the
+	// same way, so the runner pauses until resume.
+	RefusedSeat Refusal = "seat"
 )
 
 // Stop is a seat whose Claude exited while the game was on.
@@ -238,6 +247,9 @@ func (o *Options) defaults() {
 	if o.EndWait == 0 {
 		o.EndWait = DefaultEndWait
 	}
+	if o.EarlyExit == 0 {
+		o.EarlyExit = DefaultEarlyExit
+	}
 	if o.Log == nil {
 		o.Log = func(string) {}
 	}
@@ -263,6 +275,8 @@ type seatRun struct {
 	errFile    string
 	exited     chan struct{}
 	code       int
+	// started and stoppedAt are when its claude started and exited.
+	started, stoppedAt time.Time
 }
 
 // Play plays one game. Cancelling ctx stops it: the game is ended through
@@ -333,7 +347,8 @@ func Play(ctx context.Context, o Options, g Game) Result {
 				terminate(started, o.KillAfter)
 			}
 			_ = o.API.EndGame(context.WithoutCancel(ctx), sessions[0])
-			r.Outcome, r.Why = Unfinished, fmt.Sprintf("seat %d's claude could not start: %v", i+1, err)
+			// Every game would fail the same way: it goes back on its job, and the runner pauses.
+			r.Outcome, r.Refusal, r.Why = Refused, RefusedSeat, fmt.Sprintf("seat %d's claude could not start: %v", i+1, err)
 			return r
 		}
 		seats[i] = s
@@ -382,6 +397,16 @@ func Play(ctx context.Context, o Options, g Game) Result {
 		}
 		if stopped != nil && strings.HasPrefix(stopped.Error, signedOut) {
 			r.Outcome, r.Refusal = Refused, RefusedSignedOut
+		}
+		// A seat that stopped at once (before it answered a decision, or within
+		// EarlyExit) would stop every game the same way.
+		if stopped != nil && r.Outcome != Refused {
+			s := seats[stopped.Seat-1]
+			if ran := s.stoppedAt.Sub(s.started); ran < o.EarlyExit || !answered(s.transcript) {
+				r.Outcome, r.Refusal = Refused, RefusedSeat
+				r.Why = fmt.Sprintf("seat %d's claude stopped at once (after %s, before answering a decision or within %s): %s",
+					stopped.Seat, ran.Round(time.Second), o.EarlyExit, stopped.Error)
+			}
 		}
 	}
 	switch r.Outcome {
@@ -476,8 +501,10 @@ func startSeat(o Options, cfg SeatConfig, g Game, dir string, n int, session str
 		return nil, err
 	}
 	s.cmd = cmd
+	s.started = time.Now()
 	go func() {
 		err := cmd.Wait()
+		s.stoppedAt = time.Now()
 		out.Close()
 		errOut.Close()
 		s.code = cmd.ProcessState.ExitCode()
@@ -586,23 +613,20 @@ func windUp(o Options, seats []*seatRun, log func(string, ...any)) {
 	wg.Wait()
 }
 
-// terminate sends SIGTERM (on Windows, kills at once), then SIGKILL if the
-// process is still running killAfter later; it returns once it has exited.
+// terminate sends the seat's process group SIGTERM (on Windows, kills its
+// claude at once), then SIGKILL if its claude is still running killAfter
+// later; it returns once it has exited.
 func terminate(s *seatRun, killAfter time.Duration) {
 	select {
 	case <-s.exited:
 		return
 	default:
 	}
-	if runtime.GOOS == "windows" {
-		_ = s.cmd.Process.Kill()
-	} else {
-		_ = s.cmd.Process.Signal(syscall.SIGTERM)
-	}
+	signalGroup(s.cmd.Process, false)
 	select {
 	case <-s.exited:
 	case <-time.After(killAfter):
-		_ = s.cmd.Process.Kill()
+		signalGroup(s.cmd.Process, true)
 		<-s.exited
 	}
 }
@@ -684,4 +708,12 @@ func lastError(transcript, errFile string, code int) string {
 		}
 	}
 	return fmt.Sprintf("claude exited with code %d", code)
+}
+
+// answered says whether a seat's transcript shows it calling choose: it
+// answered a decision (the orchestrator's own pass, or a role subagent's
+// answer forwarded into it).
+func answered(transcript string) bool {
+	b, err := os.ReadFile(transcript)
+	return err == nil && strings.Contains(string(b), "mcp__"+MCPServer+"__choose")
 }
