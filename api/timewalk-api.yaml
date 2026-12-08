@@ -1,7 +1,3 @@
-# Copied (below this header) from timewalk-table's api/timewalk-api.yaml at commit
-# 16a89c4a91b97333d05bbdbb148f5482266b1f86 (main), the access routes only. timewalk-table is the source: change it there first, copy it here again with this header's commit updated, then run `just api-gen`.
-# `just verify` fails when internal/api/httpapi/access.gen.go is not what this file generates.
-
 openapi: 3.1.0
 info:
   title: timewalk API, plain HTTP routes
@@ -11,12 +7,29 @@ info:
     identifier: GPL-3.0-or-later
   description: |
     The timewalk API's routes beside its MCP endpoint (/mcp): a hosted game's access, for the board page
-    (https://play.timewalk.gg/g/<id>) and `timewalk watch`. Every route needs a Clerk token of any kind (the CLI's,
-    Claude's connector's or the board's session token) from a user on the writers list, and answers only the game's
-    owner (the player who started it). CORS allows the board's origin.
+    (https://play.timewalk.gg/g/<id>) and `timewalk watch`, the board's calls to its game server, and the front door's
+    reads (https://play.timewalk.gg/). The game routes need a Clerk token from a user on the writers list, and answer
+    only the game's owner (the player who started it): the access routes take any kind (the CLI's, Claude's
+    connector's or the board's session token), the play route the board's only. The /me/ routes take any signed-in
+    token of any kind and answer only its own user, whatever the query string names. /games/{id}/recorded and
+    /games/{id}/replay take any signed-in token and answer any recorded hosted game to whoever has its link (only
+    the caller's own notes), with one 404 for a game not recorded, not hosted or a malformed id. The
+    /seasons/{snapshot} routes take any signed-in token; /seasons alone is public and needs no token. The /deals/
+    routes take any signed-in token and answer any deal to anyone, never a Daily Shuffle not yet dropped. The
+    /sim/games routes take the CLI's or the connector's token: POST /sim/games a writer's only, GET /sim/games/{id}
+    the game's own player only. The
+    /tournaments routes take any signed-in token and answer anyone's runs, by a run's link or a seed code, and every
+    finished run in a format's standings. /matches/{id} answers any match to anyone who has its link. The routes a
+    shared link opens (/games/{id}/recorded and /replay, /matches/{id}, /tournaments/{id}, /tournaments/seed/{code}
+    and /deals/{snapshot}/{claudeDeck}/{playerDeck}/{seed}) also answer a request with no Authorization header, with
+    nothing of a player's own (no notes, no saved name, nothing marked yours, no lists of a match under way) and
+    cache-control public, max-age=60; a header that is present but bad is still a 401. /me/art alone
+    also takes a Clerk session token from timewalk.gg (its print dialog) or dev.timewalk.gg. CORS allows the board's
+    origin, timewalk.gg's and dev.timewalk.gg's.
 
     cloud/src/api.gen.ts is generated from this file (just cloud-api-gen) and the handler's answers are typed by it;
-    the timewalk CLI generates its client from it. Change them together.
+    the timewalk CLI generates its client from it (its copy needs the access routes only, not the play route).
+    Change them together.
 servers:
   - url: https://mcp.timewalk.gg
 security:
@@ -85,7 +98,958 @@ paths:
                 $ref: "#/components/schemas/Error"
         "503":
           $ref: "#/components/responses/Starting"
+  /games/{id}/play/{path}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The game's id, e.g. 20261127T1000Z-55cd14.
+        schema:
+          type: string
+          pattern: "^[0-9]{8}T[0-9]{4}Z-[0-9a-f]{6}$"
+      - name: path
+        in: path
+        required: true
+        description: >-
+          The game server's path (api/openapi.yaml), slashes and all: on GET rules, log, seats/{n}/view,
+          seats/{n}/stops, seats/{n}/deck or cards/{name}.jpg; on POST seats/{n}/decisions/{id}, seats/{n}/stop-this-turn,
+          seats/{n}/stops, seats/{n}/concede or seats/{n}/accept, {n} the player's seat.
+        schema:
+          type: string
+    get:
+      operationId: getGamePlay
+      summary: >-
+        The board's GET to its game server, passed to the game's MicroVM with a token the API mints (the board's
+        session token only): the game server's status, content type and body; a card's image as image/jpeg.
+      responses:
+        "200":
+          description: The game server's answer (api/openapi.yaml).
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/PlayRefused"
+        "404":
+          $ref: "#/components/responses/PlayNotFound"
+        "503":
+          $ref: "#/components/responses/Waking"
+    post:
+      operationId: postGamePlay
+      summary: The board's POST to its game server (an answer, or stop this turn), its body and content type passed on.
+      requestBody:
+        content:
+          application/json:
+            schema: {}
+      responses:
+        "204":
+          description: The game server took it.
+        "400":
+          description: The game server's refusal, passed on.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/PlayRefused"
+        "404":
+          $ref: "#/components/responses/PlayNotFound"
+        "409":
+          description: The game server's refusal (the decision is not pending), passed on.
+        "503":
+          $ref: "#/components/responses/Waking"
+  /games/{id}/recorded:
+    get:
+      operationId: getRecordedGame
+      summary: >-
+        A recorded hosted game, for anyone who has its link: its result, decks, Claude's review, the caller's own notes
+        on it (never another's), its log, its player's name, and whether the caller is its player. With no token it
+        answers with no notes, yours false and the player by their public name or "a player", cache-control public,
+        max-age=60.
+      security:
+        - {}
+        - clerk: []
+      parameters:
+        - $ref: "#/components/parameters/RecordedId"
+      responses:
+        "200":
+          description: The recorded game.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordedGame"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NoGame"
+  /games/{id}/replay:
+    get:
+      operationId: getGameReplay
+      summary: >-
+        A recorded hosted game's replay, for anyone who has its link, signed in or not: its moments (the decisions
+        whose pick did something, both seats' in log order), the views they were made from and the cards' text once.
+        Built from the game's game.json and answered gzip-compressed (Content-Encoding: gzip); with no token,
+        cache-control public, max-age=60.
+      security:
+        - {}
+        - clerk: []
+      parameters:
+        - $ref: "#/components/parameters/RecordedId"
+      responses:
+        "200":
+          description: The replay, gzip-compressed.
+          headers:
+            Content-Encoding:
+              schema:
+                type: string
+                enum: [gzip]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Replay"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: >-
+            `{"error": "no game"}` as on /games/{id}/recorded; `{"error": "no replay"}` for a recorded game whose
+            game.json is missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /me/live:
+    get:
+      operationId: getMyLiveGame
+      summary: >-
+        The caller's live game: its id, snapshot, both decks, start and board link. No session needed, and no
+        endpoint or seat token in it. A game ended but not yet recorded is not live.
+      responses:
+        "200":
+          description: The caller's live game.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveGame"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'The caller has no live game: `{"error": "no live game"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /me/games:
+    get:
+      operationId: getMyGames
+      summary: >-
+        The caller's recorded hosted games (the games table's rows whose seat 2 is theirs), newest first, at most 50;
+        their finished best of threes; and their best of threes paused between games.
+      responses:
+        "200":
+          description: The caller's games.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PastGames"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/access:
+    get:
+      operationId: getMyAccess
+      summary: >-
+        Whether the caller is a contributor: on the writers list, the same check POST /me/submissions makes. The
+        Contribute page reads it.
+      responses:
+        "200":
+          description: The caller's access.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyAccess"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/mats:
+    get:
+      operationId: getMyMats
+      summary: >-
+        The caller's playmats, saved at accounts/<Clerk id>/mats.json: their mats, the default, the deck and snapshot
+        assignments and the dim level. No file answers no mats, no default and dim 0.45.
+      responses:
+        "200":
+          description: The caller's mats.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mats"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveMyMats
+      summary: >-
+        Replaces the caller's mats whole. A mat the saved file had and this body leaves out takes its assignments and
+        default with it; any other assignment or default must name a mat in mats, and a collection mat must be in the
+        collection. Answers the mats as saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Mats"
+      responses:
+        "200":
+          description: The mats as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mats"
+        "400":
+          description: Refused, with the reason (a field of the wrong type or out of range, or an assignment naming no mat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/mats/catalog:
+    get:
+      operationId: getMatCatalog
+      summary: >-
+        What the Playmats section shows beside the caller's mats: the collection and Claude's mats with their credits,
+        Claude's reasons and assignments, and a picture link good for 60 minutes for each, the caller's own uploads
+        (those in their mats.json, at accounts/<Clerk id>/mats/<id>) included.
+      responses:
+        "200":
+          description: The catalog.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatCatalog"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/mats/uploads:
+    post:
+      operationId: uploadMyMat
+      summary: >-
+        A presigned POST, good for 10 minutes, for one picture at accounts/<Clerk id>/mats/<id> in the games bucket: a
+        JPEG, PNG or WebP of the type asked for, up to 8 MB, held to that by the POST's conditions. Once the upload
+        succeeds the page adds the mat to mats with PUT /me/mats.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatUploadRequest"
+      responses:
+        "201":
+          description: The new mat's id and the form to POST the picture with.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatUpload"
+        "400":
+          description: 'Not one of the three types: `{"error": "send type: image/jpeg, image/png or image/webp"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/art:
+    get:
+      operationId: getMyArt
+      summary: >-
+        The caller's art preferences (accounts/<Clerk id>/art.json): the general preferences and each card's pick. A
+        player who never saved any gets the defaults (period border, newest printing, novelty printings hidden, no
+        picks). Also takes a Clerk session token from timewalk.gg or dev.timewalk.gg, which no other route takes.
+      responses:
+        "200":
+          description: The caller's art preferences.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtPreferences"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveMyArt
+      summary: Replaces the caller's art preferences whole.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArtPreferences"
+      responses:
+        "200":
+          description: The preferences as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtPreferences"
+        "400":
+          description: >-
+            Refused, with the reason (a body that isn't the preferences, a field of the wrong type or value, more than
+            5,000 picks, or a card name, illustration or border over 200 characters).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "413":
+          description: Refused unread, with the reason (a body over 256 KB).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /me/deals:
+    get:
+      operationId: getMyDeals
+      summary: >-
+        The Daily Shuffle for the front door: today's (in the calendar's time zone, America/Chicago) and the six days
+        before it, today first, each with its deal (null when nothing is planned that day), the last day it can be
+        played, how many players have played it and the caller's first game on it. A day not yet dropped is never
+        named.
+      responses:
+        "200":
+          description: The week's shuffles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyDeals"
+        "401":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /me/name:
+    put:
+      operationId: saveMyName
+      summary: >-
+        Saves the name the caller's rows show on a deal's page (accounts/<Clerk id>/name.json): letters, digits, dot,
+        dash and underscore, 1 to 40 characters. The board sends the part of the sign-in email before the @. A player
+        who never saved one shows as "a player".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MyName"
+      responses:
+        "200":
+          description: The name as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyName"
+        "400":
+          description: Refused, with the reason (no name, or one with other characters or over 40).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/public-name:
+    get:
+      operationId: getMyPublicName
+      summary: >-
+        The caller's public name (accounts/<Clerk id>/public-name.json), the name their games, matches and tournaments
+        show to anyone, signed in or not; null until they set one.
+      responses:
+        "200":
+          description: The public name, or null.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPublicName"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveMyPublicName
+      summary: >-
+        Sets the caller's public name: 2 to 24 letters, digits, spaces, - or _ (trimmed), unique across players
+        ignoring case (public-names/<name in lower case>.json names its owner). Setting another frees the one before.
+        Until a player sets one, people not signed in see them as "a player", and signed-in players by the name
+        /me/name saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The public name as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPublicName"
+        "400":
+          description: 'Not a public name: `{"error": "A public name is 2 to 24 characters: letters, digits, spaces, - and _."}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          description: 'Another player has it, in any case: `{"error": "Another player has that name. Pick another."}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /deals/{day}:
+    get:
+      operationId: getDailyDeal
+      summary: >-
+        A day's Daily Shuffle, open or closed, with every finished single game on it: each player's first game ranked,
+        their later ones folded under it; Claude's par runs once the caller has a finished game on it (until then only
+        how many there are); and the runner's games of the same matchup on other seeds. A day not yet dropped answers
+        the same 404 as a day with nothing planned.
+      parameters:
+        - name: day
+          in: path
+          required: true
+          description: The day, e.g. 2026-12-08.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The deal and its games.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DealPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'No shuffle that day, or not yet: `{"error": "no shuffle on 2026-12-09"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /deals/{snapshot}/{claudeDeck}/{playerDeck}/{seed}:
+    get:
+      operationId: getDeal
+      summary: >-
+        A shared deal: the same answer as /deals/{day} for any snapshot, Claude's deck (seat 1), the player's deck
+        (seat 2) and seed. One the calendar names on a day already dropped answers as that day's shuffle; any other
+        never closes. With no token it answers as for a caller who hasn't played it (no game ids, no par runs), every
+        player by their public name or "a player", cache-control public, max-age=60.
+      security:
+        - {}
+        - clerk: []
+      parameters:
+        - $ref: "#/components/parameters/Snapshot"
+        - name: claudeDeck
+          in: path
+          required: true
+          description: Claude's deck (seat 1), e.g. oath-of-druids.
+          schema:
+            type: string
+        - name: playerDeck
+          in: path
+          required: true
+          description: The player's deck (seat 2), e.g. sligh.
+          schema:
+            type: string
+        - name: seed
+          in: path
+          required: true
+          description: The shuffle's seed, e.g. 48213977.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The deal and its games.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DealPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'Not a deal (a snapshot, deck or seed of the wrong form): `{"error": "no deal"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /me/tournaments:
+    get:
+      operationId: getMyTournaments
+      summary: >-
+        The caller's tournament runs for the front door: those under way (the runs table in DynamoDB), oldest first,
+        each with where its round's match stands; then those over or dropped (the runs games table), newest first, at
+        most 50. When the runs games table can't be read, the runs under way still answer, with finished empty and
+        finishedFailed true.
+      responses:
+        "200":
+          description: The caller's runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyTournaments"
+        "401":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /tournaments:
+    get:
+      operationId: getTournaments
+      summary: >-
+        Everyone's finished runs of one format, best first: PTQ by finish then Swiss record, FNM by match record then
+        games won, Survivor by wins then fewest losses; ties by fewest turns, then highest own life, then least own
+        thinking time over the run's games; dropped runs last. At most 500.
+      parameters:
+        - name: format
+          in: query
+          required: true
+          description: fnm, ptq or survivor.
+          schema:
+            $ref: "#/components/schemas/TournamentFormat"
+        - name: season
+          in: query
+          required: false
+          description: Only runs in this snapshot, e.g. extended-oath-trix.
+          schema:
+            type: string
+        - name: deck
+          in: query
+          required: false
+          description: Only runs with this deck (the player's), e.g. sligh.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The format's standings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Standings"
+        "400":
+          description: 'No format, or one of the wrong form: `{"error": "format is fnm, ptq or survivor"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /tournaments/{id}:
+    get:
+      operationId: getTournament
+      summary: >-
+        One run, anyone's, to anyone who has its link, signed in or not: under way (the runs table) or over or dropped
+        (tournaments/runs/<id>/run.json). One 404 for no such run or a malformed id. With no token, yours is false and
+        the runner shows by their public name or "a player", cache-control public, max-age=60.
+      security:
+        - {}
+        - clerk: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The run's id, e.g. 20261206T1000Z-55cd14.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tournament"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'No such run: `{"error": "no tournament"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /tournaments/seed/{code}:
+    get:
+      operationId: getTournamentSeed
+      summary: >-
+        Everyone who played one seed code: the finished runs in the format's order, then the runs under way with their
+        record so far, each with the opponents it met. One 404 for a code no tournament has. With no token, no run is
+        marked yours and players show by their public name or "a player", cache-control public, max-age=60.
+      security:
+        - {}
+        - clerk: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: The 8-character seed code, e.g. K7QF2M9X.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The seed and its runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentSeed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'No tournament has the code: `{"error": "no tournament has the code K7QF2M9X"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /me/submissions:
+    get:
+      operationId: getMySubmissions
+      summary: The caller's own sent submissions (playbook edits), newest first; a maintainer gets only their own here too.
+      responses:
+        "200":
+          description: The caller's submissions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Edits"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: suggestEdit
+      summary: >-
+        A writer's playbook edit, sent for review: a submission for the snapshot with the one file
+        snapshots/<snapshot>/decks/<deck>/playbook.md, as presign_submission_upload and submit make it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditInput"
+      responses:
+        "201":
+          description: The new submission, waiting for review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Edit"
+        "400":
+          description: Refused, with the reason (a body that isn't the edit, a bad handle, a note or playbook too long).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          description: 'Not on the writers list: `{"error": "only a contributor on the writers list may suggest an edit"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not a hosted season, or no such deck in it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: 'The store failed after the checks passed: `{"error": "Couldn''t send your edit just now. Try again."}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /matches/{id}:
+    get:
+      operationId: getMatch
+      summary: >-
+        Any hosted best of three, to anyone who has its link, signed in or not: its seats, decks, seed, player's name,
+        games (id, who chose play or draw and what, who played first, the winner, turns, whether Claude's review is
+        written) and state. While it runs, the game on (or to come), whether each side has sideboarded and, to its
+        player only, their own lists (registered, in play, submitted) and their playbook's plan against Claude's deck;
+        never Claude's lists. Once it is over, every game's sideboarding for both seats, with Claude's reason. A match
+        paused between games (its player started another game meanwhile) answers from where it waits, marked paused,
+        with no lists or plan until Claude carries it on. With no token, yours is false and the player shows by their
+        public name or "a player", cache-control public, max-age=60.
+      security:
+        - {}
+        - clerk: []
+      parameters:
+        - $ref: "#/components/parameters/MatchId"
+      responses:
+        "200":
+          description: The match.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'No match has this id: `{"error": "no match"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /matches/{id}/sideboard:
+    post:
+      operationId: sideboardMatch
+      summary: >-
+        The player's list for the next game of their live match, between games: ins brought in from the sideboard and
+        outs taken out of the list played last game. Refused with the reason (the sentence) when a card leaves the
+        registered 75 or the deck drops under 60; a later call replaces the earlier one. When Claude's list is in too,
+        the next game starts. Answers the match as GET /matches/{id} does.
+      parameters:
+        - $ref: "#/components/parameters/MatchId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SideboardInput"
+      responses:
+        "200":
+          description: Saved; the match as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "400":
+          description: 'The list is refused, or the body is not ins and outs: `{"error": "<why>"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'The caller has no live match with this id: `{"error": "no live match"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: 'The match is not between games (`{"error": "<why>"}`), or it is paused between games: `{"error": "The match is paused. Ask Claude: Let''s carry on my match."}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /seasons:
+    get:
+      operationId: getSeasons
+      summary: >-
+        The seasons hosted games play (the hosted list, re-checked at most once a minute), each with its name, its page
+        on timewalk.gg and its decks. Public: the signed-out front door shows it.
+      security: []
+      responses:
+        "200":
+          description: The hosted seasons.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seasons"
+  /seasons/{snapshot}:
+    get:
+      operationId: getSeason
+      summary: >-
+        A season's blurb and its decks, each with its role and source line, for the season pages on play.timewalk.gg;
+        hosted snapshots only.
+      parameters:
+        - $ref: "#/components/parameters/Snapshot"
+      responses:
+        "200":
+          description: The season.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeasonPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'No hosted season of that name: `{"error": "no hosted season extended-x"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /seasons/{snapshot}/{deck}:
+    get:
+      operationId: getDeck
+      summary: >-
+        A deck's title, role, source, decklist, How it plays and whole playbook, with the caller's own `you` block, for
+        the season pages on play.timewalk.gg; hosted snapshots only.
+      parameters:
+        - $ref: "#/components/parameters/Snapshot"
+        - name: deck
+          in: path
+          required: true
+          description: The deck's folder, e.g. oath-of-druids.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The deck.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeckPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 'No hosted season, or no such deck in it: `{"error": "no hosted season <s>"}` or `{"error": "no deck <d> in <s>"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /cards/{kind}/{id}:
+    get:
+      operationId: getLinkCard
+      summary: >-
+        The link card for a game's, a match's or a run's link on play.timewalk.gg (/g/<id>, /m/<id>, /t/<id>): a small
+        HTML page whose Open Graph and Twitter tags name what was shared (its title and line, the picture every card
+        shares, the page's own address) and that refreshes to that address. The board's CloudFront router sends a known
+        link previewer's request here; people get the page. Read as anyone signed out sees it, so players show by
+        their public name or "a player"; any Authorization is ignored. An id that names nothing, or isn't one, answers
+        the generic card. Cache-control public, max-age=300.
+      security:
+        - {}
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          description: "What the link opens: g a recorded game, m a best of three, t a tournament run."
+          schema:
+            type: string
+            enum: [g, m, t]
+        - name: id
+          in: path
+          required: true
+          description: The game's, match's or run's id, e.g. 20261207T2143Z-b54285.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The card's page, named or generic.
+          content:
+            text/html:
+              schema:
+                $ref: "#/components/schemas/LinkCard"
+        "404":
+          description: 'A kind that isn''t g, m or t: `{"error": "not found"}`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /sim/games:
+    post:
+      operationId: startSimGame
+      summary: >-
+        A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run).
+        The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then
+        played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same
+        play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is,
+        with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is
+        left out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SimGameInput"
+      responses:
+        "201":
+          description: The game's MicroVM is launched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimGameStarted"
+        "400":
+          description: Refused, with the reason (a body that isn't a sim game, a snapshot not hosted, a deck not in it).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          description: Not on the writers list, or the board's session token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: 'The MicroVM quota is full: `{"error": "all game servers are in use; try again in a few minutes"}`. Nothing is started.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /sim/games/{id}:
+    get:
+      operationId: getSimGame
+      summary: >-
+        Where the caller's simulated game stands, for the runner to wait on: starting until its game server has
+        answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded, with
+        whether it finished and the winning seat.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The game's id from POST /sim/games.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Its state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimGame"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          description: The board's session token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such simulated game of the caller's (another's, a malformed id, or one ended and never recorded).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
+  parameters:
+    MatchId:
+      name: id
+      in: path
+      required: true
+      description: The match's id, e.g. 20261206T1000Z-55cd14.
+      schema:
+        type: string
+    RecordedId:
+      name: id
+      in: path
+      required: true
+      description: The game's id, e.g. 20261127T1000Z-55cd14; any other id answers the same 404.
+      schema:
+        type: string
+    Snapshot:
+      name: snapshot
+      in: path
+      required: true
+      description: The snapshot's folder, e.g. extended-oath-trix.
+      schema:
+        type: string
   securitySchemes:
     clerk:
       type: http
@@ -114,11 +1078,48 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    PlayRefused:
+      description: >-
+        Not a board session token, not on the writers list, another player's game, or a seat other than the player's.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PlayNotFound:
+      description: No live game has this id, or the path is not one the board calls.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NoGame:
+      description: 'No recorded hosted game has this id (not recorded yet, not hosted, or no such game): `{"error": "no game"}`.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Waking:
+      description: >-
+        The game's MicroVM is being launched, or can't answer yet (a suspended one wakes on this call); try again
+        in a few seconds (Retry-After).
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
+    LinkCard:
+      description: >-
+        An HTML page of a link card's tags: og:title, og:description, og:image (play.timewalk.gg/link-card.png, 1200 by
+        630), og:url, og:site_name, og:type, twitter:card summary_large_image and a meta refresh to og:url, every value
+        HTML-escaped.
+      type: string
     GameAccess:
       type: object
       additionalProperties: false
-      required: [gameId, endpoint, seat, token, expiresAt, boardUrl, state]
+      required: [gameId, endpoint, seat, token, expiresAt, boardUrl, state, mats]
       properties:
         gameId:
           type: string
@@ -147,6 +1148,1595 @@ components:
             wakes it) or ended (stopping; the game is being recorded).
           type: string
           enum: [starting, running, suspended, ended]
+        mats:
+          description: >-
+            Each side's playmat: the player's by their deck, then the game's snapshot, then their default
+            (GET /me/mats), and Claude's the same way from its committed list; null for none (the board's gradient).
+            A missing or unreadable mats file is the player's null, never an error.
+          type: object
+          additionalProperties: false
+          required: [you, claude, dim]
+          properties:
+            you:
+              oneOf:
+                - $ref: "#/components/schemas/MatShown"
+                - type: "null"
+            claude:
+              oneOf:
+                - $ref: "#/components/schemas/MatShown"
+                - type: "null"
+            dim:
+              description: The player's dim level, 0 to 0.8 (0.45 when they have saved none).
+              type: number
+    MatShown:
+      type: object
+      additionalProperties: false
+      required: [name, image, from]
+      properties:
+        name:
+          type: string
+        image:
+          description: A presigned link to the mat's picture, good for the token's 60 minutes.
+          type: string
+        from:
+          description: >-
+            Which assignment chose it: the deck's (deck), the game's snapshot's (snapshot), or the default (default).
+          type: string
+          enum: [deck, snapshot, default]
+        frame:
+          $ref: "#/components/schemas/MatFrame"
+        reason:
+          description: Claude's one line on why it plays this mat; Claude's mat only.
+          type: string
+    LiveGame:
+      type: object
+      additionalProperties: false
+      required: [gameId, snapshot, playerDeck, claudeDeck, startedAt, boardUrl]
+      properties:
+        gameId:
+          type: string
+        snapshot:
+          description: The game's snapshot folder, e.g. extended-oath-trix.
+          type: string
+        playerDeck:
+          description: The player's deck slug.
+          type: string
+        claudeDeck:
+          description: Claude's deck slug.
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        boardUrl:
+          description: The game's board page, https://play.timewalk.gg/g/<id>.
+          type: string
+        match:
+          $ref: "#/components/schemas/LiveMatch"
+    LiveMatch:
+      description: The best of three the live game is part of; absent for a single game.
+      type: object
+      additionalProperties: false
+      required: [id, game, state, wins]
+      properties:
+        id:
+          type: string
+        game:
+          description: The game on, or the game to come while both sides sideboard (1 to 3).
+          type: integer
+        state:
+          type: string
+          enum: [playing, sideboarding]
+        wins:
+          $ref: "#/components/schemas/Wins"
+    Wins:
+      description: Each side's wins so far.
+      type: object
+      additionalProperties: false
+      required: [you, claude]
+      properties:
+        you:
+          type: integer
+        claude:
+          type: integer
+    PastGame:
+      type: object
+      additionalProperties: false
+      required: [gameId, snapshot, startedAt, playerDeck, claudeDeck, result, turns]
+      properties:
+        gameId:
+          type: string
+        snapshot:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        playerDeck:
+          description: The player's deck slug (seat 2's).
+          type: string
+        claudeDeck:
+          description: Claude's deck slug (seat 1's).
+          type: string
+        result:
+          description: The player's result; unfinished when the game ended before a winner.
+          type: string
+          enum: [won, lost, draw, unfinished]
+        turns:
+          type: [integer, "null"]
+        matchId:
+          description: The best of three it is a game of; null for a single game.
+          type: [string, "null"]
+        matchGame:
+          description: Which game of its match, 1 to 3; null for a single game.
+          type: [integer, "null"]
+    PastGames:
+      type: object
+      additionalProperties: false
+      required: [games, matches, paused]
+      properties:
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/PastGame"
+        matches:
+          description: The caller's finished best of threes, newest first, at most 50; their games are in games too.
+          type: array
+          items:
+            $ref: "#/components/schemas/PastMatch"
+        paused:
+          description: >-
+            The caller's best of threes paused between games (they started another game meanwhile), oldest first; their
+            games so far are in games too. Each carries on when the player asks Claude.
+          type: array
+          items:
+            $ref: "#/components/schemas/PausedMatch"
+    PastMatch:
+      type: object
+      additionalProperties: false
+      required: [matchId, snapshot, startedAt, playerDeck, claudeDeck, result, wins, games]
+      properties:
+        matchId:
+          type: string
+        snapshot:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        playerDeck:
+          type: string
+        claudeDeck:
+          type: string
+        result:
+          description: The player's result; unfinished when the match ended before a side had taken it.
+          type: string
+          enum: [won, lost, draw, unfinished]
+        wins:
+          $ref: "#/components/schemas/Wins"
+        games:
+          description: How many games were played.
+          type: integer
+    PausedMatch:
+      type: object
+      additionalProperties: false
+      required: [matchId, snapshot, startedAt, playerDeck, claudeDeck, wins, game]
+      properties:
+        matchId:
+          type: string
+        snapshot:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        playerDeck:
+          type: string
+        claudeDeck:
+          type: string
+        wins:
+          $ref: "#/components/schemas/Wins"
+        game:
+          description: The game to come when it carries on (2 or 3).
+          type: integer
+    Card:
+      type: object
+      additionalProperties: false
+      required: [name, count]
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+          minimum: 1
+    SideboardInput:
+      type: object
+      additionalProperties: false
+      required: [ins, outs]
+      properties:
+        ins:
+          description: Cards brought in from the sideboard.
+          type: array
+          items:
+            $ref: "#/components/schemas/Card"
+        outs:
+          description: Cards taken out of the main deck.
+          type: array
+          items:
+            $ref: "#/components/schemas/Card"
+    MatchSideboard:
+      description: One seat's sideboarding before a game, shown once the match is over.
+      type: object
+      additionalProperties: false
+      required: [seat, ins, outs, reason]
+      properties:
+        seat:
+          type: integer
+          enum: [1, 2]
+        ins:
+          type: array
+          items:
+            $ref: "#/components/schemas/Card"
+        outs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Card"
+        reason:
+          description: Claude's one line on why; empty for the player.
+          type: string
+    MatchGame:
+      type: object
+      additionalProperties: false
+      required: [game, gameId, chooser, choice, first, winner, finished, turns, reviewed]
+      properties:
+        game:
+          type: integer
+        gameId:
+          type: string
+        chooser:
+          description: The seat that chose play or draw (the loser of the last game); null when a coin toss decided.
+          type: [integer, "null"]
+          enum: [1, 2, null]
+        choice:
+          type: [string, "null"]
+          enum: [play, draw, null]
+        first:
+          description: The seat that played first, when known.
+          type: [integer, "null"]
+          enum: [1, 2, null]
+        winner:
+          description: The seat that won; null for a draw or an unfinished game.
+          type: [integer, "null"]
+          enum: [1, 2, null]
+        finished:
+          type: boolean
+        turns:
+          type: [integer, "null"]
+        reviewed:
+          description: Claude's review of the game is written.
+          type: boolean
+        sideboards:
+          description: Both seats' sideboarding before this game; only once the match is over.
+          type: array
+          items:
+            $ref: "#/components/schemas/MatchSideboard"
+    MatchSeat:
+      type: object
+      additionalProperties: false
+      required: [seat, deck, title, claude]
+      properties:
+        seat:
+          type: integer
+          enum: [1, 2]
+        deck:
+          description: The deck's slug.
+          type: string
+        title:
+          description: The deck's title, e.g. Super Gro.
+          type: string
+        claude:
+          description: Claude plays this seat.
+          type: boolean
+    MatchLists:
+      description: The caller's own lists, while the match runs.
+      type: object
+      additionalProperties: false
+      required: [registered, played, next, types, images]
+      properties:
+        images:
+          description: Each card of the registered 75's picture for the match's snapshot (a cards.scryfall.io URL), when timewalk's card map has one.
+          type: object
+          additionalProperties:
+            type: string
+        types:
+          description: >-
+            Each card of the registered 75's type word from timewalk's card map (Creature, Land, Instant, Artifact,
+            ...), for the sideboarding sheet's creatures, spells and lands; a card the map lacks is missing.
+          type: object
+          additionalProperties:
+            type: string
+        registered:
+          description: The registered 75, main deck then Sideboard.
+          type: string
+        played:
+          description: The list in play (the last game's, between games).
+          type: string
+        next:
+          description: The list submitted for the next game; null until then.
+          type: [string, "null"]
+    PlaybookPlan:
+      description: The caller's playbook's Sideboard plan against Claude's deck.
+      type: object
+      additionalProperties: false
+      required: [ins, outs, text]
+      properties:
+        ins:
+          type: array
+          items:
+            $ref: "#/components/schemas/Card"
+        outs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Card"
+        text:
+          description: The plan as the playbook writes it, e.g. +4 Pyroblast, +3 Phyrexian Furnace / -2 Urza's Rage, -3 Cursed Scroll.
+          type: string
+    Match:
+      type: object
+      additionalProperties: false
+      required: [id, snapshot, startedAt, state, winner, yourSeat, seats, games, current, lists, plan, playerName, yours, seed]
+      properties:
+        id:
+          type: string
+        yours:
+          description: Whether the caller is the match's player; false for anyone else, and for a caller with no token.
+          type: boolean
+        seed:
+          description: >-
+            The match's seed: game n deals on seed + n - 1. Null for a match recorded before matches were seeded.
+          type: [integer, "null"]
+        playerName:
+          description: >-
+            The match's player's name for the caller: their public name, else, to a signed-in caller, the name
+            /me/name saved, else "a player".
+          type: string
+        snapshot:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        state:
+          description: playing (a game is on), sideboarding (between games) or over.
+          type: string
+          enum: [playing, sideboarding, over]
+        paused:
+          description: >-
+            True for a match paused between games (state sideboarding): its player started another game, and it
+            carries on when they ask Claude. Absent otherwise.
+          type: boolean
+        winner:
+          description: The seat that won the match; null while it runs, or for a drawn or unfinished match.
+          type: [integer, "null"]
+          enum: [1, 2, null]
+        yourSeat:
+          description: The player's seat (the caller's when it is theirs).
+          type: integer
+          enum: [1, 2]
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/MatchSeat"
+        games:
+          description: The games played so far, in order.
+          type: array
+          items:
+            $ref: "#/components/schemas/MatchGame"
+        current:
+          description: While the match runs, the game on (or the game to come between games); null once over.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/MatchCurrent"
+        lists:
+          description: While it runs, the player's own lists, to the player only; null to anyone else and once over.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/MatchLists"
+        plan:
+          description: >-
+            While it runs, the player's playbook's plan against Claude's deck, to the player only; null to anyone else,
+            once over, or when it has none.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/PlaybookPlan"
+    MatchCurrent:
+      type: object
+      additionalProperties: false
+      required: [game, gameId, youReady, claudeReady]
+      properties:
+        game:
+          description: The game on, or to come (1 to 3).
+          type: integer
+        gameId:
+          description: >-
+            The live game's id (between games, the game just played); when it changes, the next game is on. Null to
+            anyone but the match's player.
+          type: [string, "null"]
+        youReady:
+          description: Between games, the caller's list for the next game is in.
+          type: boolean
+        claudeReady:
+          description: Between games, Claude's list for the next game is in (its changes are never shown).
+          type: boolean
+    TurningPoint:
+      type: object
+      additionalProperties: false
+      required: [turn, what, decisions]
+      properties:
+        turn:
+          type: integer
+        what:
+          type: string
+        decisions:
+          description: The decisions the review cites for it, by id (s1-d12 is seat 1's decision 12); empty when it cites none.
+          type: array
+          items:
+            type: string
+    GameReview:
+      description: Claude's review of the game, review.json's summary and turning points (its decisions and suggestions are not sent).
+      type: object
+      additionalProperties: false
+      required: [summary, turningPoints]
+      properties:
+        summary:
+          type: string
+        turningPoints:
+          type: array
+          items:
+            $ref: "#/components/schemas/TurningPoint"
+    GameNote:
+      type: object
+      additionalProperties: false
+      required: [text, turn]
+      properties:
+        text:
+          type: string
+        turn:
+          type: [integer, "null"]
+    RecordedGame:
+      type: object
+      additionalProperties: false
+      required: [gameId, snapshot, startedAt, playerDeck, claudeDeck, result, turns, review, notes, log, ended, yours, playerName]
+      properties:
+        gameId:
+          type: string
+        playerName:
+          description: >-
+            The player's name for the caller: their public name, else, to a signed-in caller, the name /me/name
+            saved, else "a player".
+          type: string
+        yours:
+          description: Whether the caller is the game's player (seat 2); false for another player's game, opened by its link.
+          type: boolean
+        snapshot:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        playerDeck:
+          description: The player's deck slug (seat 2's).
+          type: string
+        claudeDeck:
+          description: Claude's deck slug (seat 1's).
+          type: string
+        result:
+          description: The player's result; unfinished when the game ended before a winner.
+          type: string
+          enum: [won, lost, draw, unfinished]
+        turns:
+          type: [integer, "null"]
+        seed:
+          description: >-
+            The game's shuffle seed, so its page can offer the same deal (/deals/{snapshot}/{claudeDeck}/{playerDeck}/{seed});
+            null when the record has none.
+          type: [integer, "null"]
+        review:
+          description: Claude's review, or null when the game has none.
+          oneOf:
+            - $ref: "#/components/schemas/GameReview"
+            - type: "null"
+        notes:
+          description: The caller's own notes on the game, oldest first; never another player's.
+          type: array
+          items:
+            $ref: "#/components/schemas/GameNote"
+        log:
+          description: The game log's messages (game.json's log[].message), oldest first; empty when game.json is missing.
+          type: array
+          items:
+            type: string
+        ended:
+          description: >-
+            Why and when an unfinished game ended (game.json's unfinished.why and endedAt), and when the player last
+            answered a decision (seat 2's last answeredAt), null when none says; null for a finished game or a missing
+            game.json.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [why, at, lastMoveAt]
+              properties:
+                why:
+                  type: string
+                at:
+                  type: string
+                  format: date-time
+                lastMoveAt:
+                  type: [string, "null"]
+                  format: date-time
+            - type: "null"
+        match:
+          $ref: "#/components/schemas/GameMatch"
+    GameMatch:
+      description: >-
+        The best of three a recorded game is part of (game.json's match), with its games so far and, once over, the
+        player's result and the score; absent for a single game.
+      type: object
+      additionalProperties: false
+      required: [id, game, games, state, result, wins]
+      properties:
+        id:
+          type: string
+        game:
+          description: Which game of the match this is.
+          type: integer
+        games:
+          description: The match's games so far, in order, each with its id.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [game, gameId]
+            properties:
+              game:
+                type: integer
+              gameId:
+                type: string
+        state:
+          type: string
+          enum: [playing, sideboarding, over]
+        result:
+          description: The player's result once the match is over; null while it runs.
+          oneOf:
+            - type: string
+              enum: [won, lost, draw, unfinished]
+            - type: "null"
+        wins:
+          $ref: "#/components/schemas/Wins"
+    Replay:
+      description: >-
+        A recorded game's replay from its game.json. Each card's text and cost is sent once in cards, each view once in
+        views (without its own log, cardText and cardCost), and each moment points into views by index.
+      type: object
+      additionalProperties: false
+      required: [cards, views, moments, end, turningPoints]
+      properties:
+        cards:
+          description: >-
+            Each card name the views carried text or a cost for (views' cardText and cardCost) or hold in a hand or on
+            the battlefield (a basic land has no text), once; "" where they carried none.
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [text, cost, image]
+            properties:
+              text:
+                type: string
+              cost:
+                type: string
+              image:
+                description: >-
+                  The card's picture for the game's snapshot, from timewalk's content/boxes/cards.resolved.json: an
+                  https URL on cards.scryfall.io, or null when the map has no printing for that snapshot (a token),
+                  names another host, or isn't in content/ yet.
+                type: [string, "null"]
+        views:
+          description: >-
+            The seat views the moments point at (api/openapi.yaml's SeatView without log, cardText and cardCost), each
+            decision's once.
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        moments:
+          description: The decisions whose pick did something (not a priority pass, a mana ability or an empty attack or block), both seats' in log order.
+          type: array
+          items:
+            $ref: "#/components/schemas/Moment"
+        end:
+          description: >-
+            The game's end, after the last moment: the board steps one past the last moment to it.
+          type: object
+          additionalProperties: false
+          required: [log]
+          properties:
+            log:
+              description: >-
+                The game log's messages after the last moment (the whole log when there is no moment): the final
+                blow and who won, which no moment's log reaches.
+              type: array
+              items:
+                type: string
+        turningPoints:
+          description: >-
+            Each decision the review's turning points cite (s1-d12) mapped to its moment's index; a cited decision
+            that is not a moment maps to the next moment after it. A citation with no moment at or after it is left out.
+          type: object
+          additionalProperties:
+            type: integer
+        art:
+          description: >-
+            The art the game showed, by seat, from game.json's art: each card in the seat's decklist with the image its
+            owner's art choice gave it, an https URL on cards.scryfall.io (any other is left out). The board draws a
+            card from its owner's map first, then from cards. Absent for a game recorded before records kept it.
+          type: object
+          additionalProperties: false
+          required: ["1", "2"]
+          properties:
+            "1":
+              $ref: "#/components/schemas/SeatArt"
+            "2":
+              $ref: "#/components/schemas/SeatArt"
+    SeatArt:
+      description: A seat's art in a replay, each card name with its image on cards.scryfall.io.
+      type: object
+      additionalProperties:
+        type: string
+    Moment:
+      type: object
+      additionalProperties: false
+      required: [seat, decision, turn, phase, prompt, picked, log, reasoning, view, other]
+      properties:
+        seat:
+          description: The seat that was asked (1 is Claude, 2 the player, in a hosted game).
+          type: integer
+          enum: [1, 2]
+        decision:
+          description: The decision's id, counted per seat.
+          type: integer
+        turn:
+          type: integer
+        phase:
+          type: string
+        prompt:
+          type: string
+        picked:
+          description: The picked options' labels.
+          type: array
+          items:
+            type: string
+        log:
+          description: The game log's messages since the previous moment, up to this one's.
+          type: array
+          items:
+            type: string
+        reasoning:
+          description: What the seat's Claude wrote before answering, when the record has it.
+          type: [string, "null"]
+        view:
+          description: The index in views of the asked seat's view.
+          type: integer
+        other:
+          description: The index in views of the other seat's latest view at or before this moment; null when it has none yet.
+          type: [integer, "null"]
+    Edit:
+      type: object
+      additionalProperties: false
+      required: [id, snapshot, state, files, submittedAt]
+      properties:
+        id:
+          type: string
+        snapshot:
+          type: string
+        state:
+          type: string
+          enum: [waiting, taken, declined]
+        files:
+          description: The files' paths in the timewalk repo.
+          type: array
+          items:
+            type: string
+        submittedAt:
+          type: string
+          format: date-time
+        note:
+          description: The sender's note.
+          type: string
+        stateNote:
+          description: "The maintainer's note: the pull request's link when taken, why when declined."
+          type: string
+    EditInput:
+      type: object
+      additionalProperties: false
+      required: [snapshot, deck, playbook, handle]
+      properties:
+        snapshot:
+          description: The hosted snapshot, e.g. extended-oath-trix.
+          type: string
+        deck:
+          description: The deck's folder in it, e.g. oath-of-druids.
+          type: string
+        playbook:
+          description: The whole playbook.md, frontmatter included.
+          type: string
+          maxLength: 100000
+        handle:
+          description: "The name the edit is credited to: lower-case letters and digits joined by hyphens, at most 39."
+          type: string
+        note:
+          description: Why, and from which game, for the reviewer.
+          type: string
+          maxLength: 2000
+    Edits:
+      type: object
+      additionalProperties: false
+      required: [submissions]
+      properties:
+        submissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Edit"
+    Deal:
+      description: A deal, the four things every game on it shares.
+      type: object
+      additionalProperties: false
+      required: [snapshot, claudeDeck, playerDeck, seed]
+      properties:
+        snapshot:
+          type: string
+        claudeDeck:
+          description: Claude's deck slug (seat 1).
+          type: string
+        playerDeck:
+          description: The player's deck slug (seat 2).
+          type: string
+        seed:
+          type: integer
+    DealDifficulty:
+      description: >-
+        How hard a Daily Shuffle is, from how often Claude won its seed from the player's seat (seat 2) when it was
+        vetted: easy when it won every game, medium at half or more, hard below that (deals/calendar.json's difficulty).
+      type: string
+      enum: [easy, medium, hard]
+    DealResult:
+      description: The player's result (seat 2's), or for a par run Claude's on the player's seat.
+      type: string
+      enum: [won, lost, draw]
+    MyDeals:
+      type: object
+      additionalProperties: false
+      required: [today, timeZone, days]
+      properties:
+        today:
+          description: Today in the calendar's time zone, e.g. 2026-12-08.
+          type: string
+        timeZone:
+          description: The calendar's time zone, e.g. America/Chicago; a day drops at its midnight.
+          type: string
+        days:
+          description: Today, then the six days before it, newest first.
+          type: array
+          items:
+            $ref: "#/components/schemas/DealDay"
+    DealDay:
+      type: object
+      additionalProperties: false
+      required: [day, openUntil, deal, difficulty, players, you]
+      properties:
+        day:
+          type: string
+        openUntil:
+          description: The last day it can be played, six days after its own.
+          type: string
+        deal:
+          description: The day's deal; null when nothing is planned that day (No shuffle today).
+          oneOf:
+            - $ref: "#/components/schemas/Deal"
+            - type: "null"
+        difficulty:
+          description: The day's rating from the calendar; null when it has none or nothing is planned that day.
+          oneOf:
+            - $ref: "#/components/schemas/DealDifficulty"
+            - type: "null"
+        players:
+          description: How many players have a finished game on it.
+          type: integer
+        you:
+          description: The caller's first finished game on it; null when they have none.
+          oneOf:
+            - $ref: "#/components/schemas/DealYou"
+            - type: "null"
+    DealYou:
+      type: object
+      additionalProperties: false
+      required: [gameId, result, turns, rank, gameIds]
+      properties:
+        gameId:
+          description: The caller's first finished game on the deal, the one that ranks.
+          type: string
+        result:
+          $ref: "#/components/schemas/DealResult"
+        turns:
+          type: [integer, "null"]
+        rank:
+          description: Its place among the players' first games, from 1, in the default order.
+          type: integer
+        gameIds:
+          description: Every finished game of the caller's on the deal, oldest first (the first is gameId).
+          type: array
+          items:
+            type: string
+    DealGame:
+      description: One finished game on a deal; a stat the record has no value for (an older game) is null.
+      type: object
+      additionalProperties: false
+      required: [startedAt, playedOn, late, result, turns, life, claudeLife, mulligans, thinkingMs]
+      properties:
+        gameId:
+          description: >-
+            The game, for its replay; left out of other players' games until the caller has a finished game on the
+            deal, so nobody replays the deal's draws before playing it.
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        playedOn:
+          description: The day it started, in the calendar's time zone.
+          type: string
+        late:
+          description: True for a Daily Shuffle game started after its own day ended; never for a shared deal.
+          type: boolean
+        result:
+          $ref: "#/components/schemas/DealResult"
+        turns:
+          type: [integer, "null"]
+        life:
+          description: The player's (seat 2's) life at the end.
+          type: [integer, "null"]
+        claudeLife:
+          description: Claude's (seat 1's) life at the end.
+          type: [integer, "null"]
+        mulligans:
+          description: The player's (seat 2's) mulligans.
+          type: [integer, "null"]
+        thinkingMs:
+          description: The player's (seat 2's) thinking time in milliseconds; null for a par run.
+          type: [integer, "null"]
+    DealPlayer:
+      description: A player's first finished game on the deal, ranked, with their later games on it folded under it, unranked.
+      allOf:
+        - $ref: "#/components/schemas/DealGame"
+        - type: object
+          required: [rank, name, you, again]
+          properties:
+            rank:
+              description: Its place in the default order (wins, then fewest turns, then highest own life, then least thinking time), from 1.
+              type: integer
+            name:
+              description: The name the player saved with PUT /me/name, else "a player".
+              type: string
+            you:
+              description: True on the caller's own row.
+              type: boolean
+            again:
+              description: The player's later games on the deal, oldest first, unranked.
+              type: array
+              items:
+                $ref: "#/components/schemas/DealGame"
+    DealPage:
+      type: object
+      additionalProperties: false
+      required: [deal, day, difficulty, timeZone, openUntil, open, players, par, otherSeeds]
+      properties:
+        deal:
+          $ref: "#/components/schemas/Deal"
+        day:
+          description: The Daily Shuffle's day; null for a shared deal off the calendar.
+          type: [string, "null"]
+        difficulty:
+          description: >-
+            The day's rating from the calendar; null when it has none, and for a shared deal unless it is a calendar
+            day already dropped.
+          oneOf:
+            - $ref: "#/components/schemas/DealDifficulty"
+            - type: "null"
+        timeZone:
+          description: The calendar's time zone, which playedOn and openUntil are in.
+          type: string
+        openUntil:
+          description: The last day it can be played; null for a shared deal, which never closes.
+          type: [string, "null"]
+        open:
+          description: Whether new games on it may start.
+          type: boolean
+        players:
+          description: The players' first games in the default order, each with their later ones.
+          type: array
+          items:
+            $ref: "#/components/schemas/DealPlayer"
+        par:
+          $ref: "#/components/schemas/DealPar"
+        otherSeeds:
+          $ref: "#/components/schemas/OtherSeeds"
+    DealPar:
+      description: Claude's own runs of the deal on the Mac (the runner's games on its seed and seats).
+      type: object
+      additionalProperties: false
+      required: [count, games]
+      properties:
+        count:
+          type: integer
+        games:
+          description: The runs, oldest first, once the caller has a finished game on the deal; null until then.
+          oneOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/DealGame"
+            - type: "null"
+    OtherSeeds:
+      description: The runner's finished games of the same snapshot and decks, either seat order, on other seeds.
+      type: object
+      additionalProperties: false
+      required: [games, claudeDeckWins, playerDeckWins, medianTurns]
+      properties:
+        games:
+          type: integer
+        claudeDeckWins:
+          description: The games the deal's Claude deck won, whichever seat it sat in.
+          type: integer
+        playerDeckWins:
+          description: The games the deal's player deck won, whichever seat it sat in.
+          type: integer
+        medianTurns:
+          description: The median of their turns; null with no games.
+          type: [number, "null"]
+    MyName:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          pattern: "^[A-Za-z0-9._-]{1,40}$"
+    MyPublicName:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          description: The public name; null until the player sets one.
+          type: [string, "null"]
+    MyAccess:
+      type: object
+      additionalProperties: false
+      required: [writer]
+      properties:
+        writer:
+          type: boolean
+          description: True when the caller is on the writers list and may send changes.
+    MatFrame:
+      description: >-
+        What of an uploaded picture shows on the 24 x 14 mat: the picture covers the mat, zoomed by scale (1 to 4), with
+        the mat's centre at x and y, fractions (0 to 1) of the picture's width and height.
+      type: object
+      additionalProperties: false
+      required: [x, y, scale]
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+        scale:
+          type: number
+          minimum: 1
+          maximum: 4
+    Mat:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name]
+      properties:
+        id:
+          description: An upload's id (u- and 12 hex digits, from POST /me/mats/uploads), or a collection mat's id.
+          type: string
+        kind:
+          type: string
+          enum: [upload, collection]
+        name:
+          description: The mat's name as the player sees it, 1 to 80 characters.
+          type: string
+        frame:
+          $ref: "#/components/schemas/MatFrame"
+    Mats:
+      type: object
+      additionalProperties: false
+      required: [mats, default, decks, snapshots, dim]
+      properties:
+        mats:
+          description: The player's mats, at most 50, each id once.
+          type: array
+          items:
+            $ref: "#/components/schemas/Mat"
+        default:
+          description: The mat for a game whose deck and snapshot have none; null for the board's gradient.
+          type: [string, "null"]
+        decks:
+          description: A mat id for each deck folder (burn) that has one; a deck's mat wins over its snapshot's.
+          type: object
+          additionalProperties:
+            type: string
+        snapshots:
+          description: A mat id for each snapshot folder (extended-oath-trix) that has one.
+          type: object
+          additionalProperties:
+            type: string
+        dim:
+          description: How dark the dimming layer over the mat is, 0 to 0.8.
+          type: number
+          minimum: 0
+          maximum: 0.8
+    MatCatalog:
+      type: object
+      additionalProperties: false
+      required: [collection, claude, uploads]
+      properties:
+        collection:
+          description: The collection's mats, era card art anyone can add.
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogMat"
+        claude:
+          type: object
+          additionalProperties: false
+          required: [mats, decks, snapshots, default]
+          properties:
+            mats:
+              description: Claude's mats, each with its one-line reason.
+              type: array
+              items:
+                $ref: "#/components/schemas/CatalogMat"
+            decks:
+              description: Claude's mat id for each deck folder that has one.
+              type: object
+              additionalProperties:
+                type: string
+            snapshots:
+              description: Claude's mat id for each snapshot folder that has one.
+              type: object
+              additionalProperties:
+                type: string
+            default:
+              description: Claude's mat for a game whose deck and snapshot have none.
+              type: [string, "null"]
+        uploads:
+          description: A picture link, good for 60 minutes, for each of the caller's own uploads in their mats, by id.
+          type: object
+          additionalProperties:
+            type: string
+    CatalogMat:
+      type: object
+      additionalProperties: false
+      required: [id, name, credit, image]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        credit:
+          description: The card's set and artist, or the picture's maker, year and source.
+          type: string
+        reason:
+          description: Claude's one line on why it plays on this mat; Claude's mats only.
+          type: string
+        image:
+          description: The picture, a link good for 60 minutes.
+          type: string
+    MatUploadRequest:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+    MatUpload:
+      type: object
+      additionalProperties: false
+      required: [id, url, fields]
+      properties:
+        id:
+          description: The new mat's id, u- and 12 hex digits.
+          type: string
+        url:
+          description: Where to POST the form (multipart/form-data), the games bucket's address.
+          type: string
+        fields:
+          description: The form's fields, sent as they are before the file field (named file).
+          type: object
+          additionalProperties:
+            type: string
+    ArtPreferences:
+      type: object
+      additionalProperties: false
+      required: [border, printing, hideNovelty, picks]
+      properties:
+        border:
+          type: string
+          enum: [period, black]
+          description: For cards not picked, period uses each printing's own border; black prefers a black-bordered printing when the era has one.
+        printing:
+          type: string
+          enum: [newest, oldest]
+          description: Which era-correct printing a card not picked shows.
+        hideNovelty:
+          type: boolean
+          description: Gold-bordered, promo and starter printings are hidden from the choices and never used by default.
+        picks:
+          type: object
+          description: Each picked card by name, its art as Scryfall's illustration id and the border; it holds in every snapshot with a tile of that art and border.
+          maxProperties: 5000
+          propertyNames:
+            maxLength: 200
+          additionalProperties:
+            $ref: "#/components/schemas/ArtPick"
+    ArtPick:
+      type: object
+      additionalProperties: false
+      required: [illustration, border]
+      properties:
+        illustration:
+          type: string
+          maxLength: 200
+          description: The art's Scryfall illustration id.
+        border:
+          type: string
+          maxLength: 200
+          description: The tile's border, e.g. black, white or gold.
+    Season:
+      type: object
+      additionalProperties: false
+      required: [snapshot, name, title, format, site, reference, tagline, start, decks]
+      properties:
+        snapshot:
+          description: The snapshot's folder, e.g. extended-oath-trix.
+          type: string
+        name:
+          description: The season's name (snapshot.json's name), e.g. Oath-Trix; null when it has none.
+          type: [string, "null"]
+        title:
+          description: snapshot.json's title, e.g. 2001–2002.
+          type: string
+        format:
+          type: string
+        site:
+          description: The season's page on timewalk.gg.
+          type: string
+        reference:
+          description: "The format and the months the season covers, from its first date window's start to its last window's last day, the day before its exclusive end (atlas/windows/<format>.json), e.g. Modern · Jun–Aug 2019."
+          type: string
+        tagline:
+          description: snapshot.json's tagline, one line on what defined the season; null when it has none.
+          type: [string, "null"]
+        start:
+          description: The season's first window's start date, e.g. 2019-06-14.
+          type: string
+        decks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [slug, title]
+            properties:
+              slug:
+                type: string
+              title:
+                type: string
+    Seasons:
+      type: object
+      additionalProperties: false
+      required: [seasons]
+      properties:
+        seasons:
+          type: array
+          description: Every hosted season in display order, by format (formats in order of their newest season), then newest first by start.
+          items:
+            $ref: "#/components/schemas/Season"
+    SeasonHead:
+      type: object
+      additionalProperties: false
+      required: [snapshot, name, title, format, site, reference, tagline, start]
+      properties:
+        snapshot:
+          description: The snapshot's folder, e.g. extended-oath-trix.
+          type: string
+        name:
+          description: The season's name (snapshot.json's name), e.g. Oath-Trix; null when it has none.
+          type: [string, "null"]
+        title:
+          description: snapshot.json's title, e.g. 2001–2002.
+          type: string
+        format:
+          type: string
+        site:
+          description: The season's page on timewalk.gg.
+          type: string
+        reference:
+          description: "The format and the months the season covers, from its first date window's start to its last window's last day, the day before its exclusive end (atlas/windows/<format>.json), e.g. Modern · Jun–Aug 2019."
+          type: string
+        tagline:
+          description: snapshot.json's tagline, one line on what defined the season; null when it has none.
+          type: [string, "null"]
+        start:
+          description: The season's first window's start date, e.g. 2019-06-14.
+          type: string
+    DeckSummary:
+      type: object
+      additionalProperties: false
+      required: [slug, title, role, source]
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        role:
+          description: "deck.md's frontmatter role, e.g. Oath combo-control; null when it has none."
+          type: [string, "null"]
+        source:
+          description: "Who played it, where and how it finished, e.g. Kai Budde, Grand Prix Lisbon 2002, 1st; null when deck.md names none."
+          type: [string, "null"]
+    SeasonPage:
+      type: object
+      additionalProperties: false
+      required: [season, blurb, decks]
+      properties:
+        season:
+          $ref: "#/components/schemas/SeasonHead"
+        blurb:
+          description: snapshot.json's blurb; null when it has none.
+          type: [string, "null"]
+        decks:
+          description: Every deck of the season, in the hosted list's order.
+          type: array
+          items:
+            $ref: "#/components/schemas/DeckSummary"
+    You:
+      type: object
+      additionalProperties: false
+      required: [writer, handle, waiting]
+      properties:
+        writer:
+          description: Whether the caller is on the writers list (may suggest an edit).
+          type: boolean
+        handle:
+          description: The handle of the caller's newest submission that has one; null when none has.
+          type: [string, "null"]
+        waiting:
+          description: The caller's newest waiting submission whose files include this deck's playbook; null when none is.
+          oneOf:
+            - $ref: "#/components/schemas/Edit"
+            - type: "null"
+    DeckPage:
+      type: object
+      additionalProperties: false
+      required: [season, slug, title, role, source, decklist, prose, playbook, you]
+      properties:
+        season:
+          $ref: "#/components/schemas/SeasonHead"
+        slug:
+          type: string
+        title:
+          type: string
+        role:
+          description: "deck.md's frontmatter role; null when it has none."
+          type: [string, "null"]
+        source:
+          description: "Who played it, where and how it finished; null when deck.md names none."
+          type: [string, "null"]
+        decklist:
+          description: "The fenced block under deck.md's ## Decklist, without its fences; null when it has none."
+          type: [string, "null"]
+        prose:
+          description: "prose.md without its ## How it plays heading; null when the deck has no prose.md."
+          type: [string, "null"]
+        playbook:
+          description: playbook.md whole, frontmatter included, as the editor sends it back.
+          type: string
+        you:
+          $ref: "#/components/schemas/You"
+    TournamentFormat:
+      description: "fnm: 5 Swiss rounds; ptq: 5 Swiss rounds, then a top eight at 4-1 or better; survivor: until 7 match wins or 3 losses."
+      type: string
+      enum: [fnm, ptq, survivor]
+    Effort:
+      description: How Claude plays the round (steady, standard or sharp), set by the record before it.
+      type: string
+      enum: [steady, standard, sharp]
+    RunRecordLine:
+      description: Matches won, lost and drawn.
+      type: object
+      additionalProperties: false
+      required: [wins, losses, draws]
+      properties:
+        wins:
+          type: integer
+        losses:
+          type: integer
+        draws:
+          type: integer
+    TournamentRound:
+      type: object
+      additionalProperties: false
+      required: [round, opponent, why, band, effort, matchId, result, games]
+      properties:
+        round:
+          type: integer
+        opponent:
+          description: Claude's deck slug this round.
+          type: string
+        why:
+          description: The opponent's why line from the run's saved order (its event finish, or Claude's games).
+          type: string
+        band:
+          description: Where the opponent sits in the run's strength order against the player's deck, by thirds.
+          type: string
+          enum: [strong, middle, weaker]
+        effort:
+          $ref: "#/components/schemas/Effort"
+        matchId:
+          description: The round's best of three, once started.
+          type: [string, "null"]
+        result:
+          description: The player's result; null until the match ends. A match ended unfinished is lost.
+          oneOf:
+            - type: string
+              enum: [won, lost, drawn]
+            - type: "null"
+        games:
+          description: The games each side won in the round's match, once it ended.
+          oneOf:
+            - $ref: "#/components/schemas/Wins"
+            - type: "null"
+    TournamentMatch:
+      description: Where an open run's round's match stands once started and not over.
+      type: object
+      additionalProperties: false
+      required: [state, wins, game]
+      properties:
+        state:
+          description: "live: under way on the player's live row; paused: waiting between games while they play another."
+          type: string
+          enum: [live, paused]
+        wins:
+          $ref: "#/components/schemas/Wins"
+        game:
+          description: The game under way, or the one to come when it carries on.
+          type: integer
+    Tournament:
+      description: A tournament run as its page and the front door show it.
+      type: object
+      additionalProperties: false
+      required: [id, code, name, yours, format, snapshot, deck, state, result, record, swiss, startedAt, endedAt, rounds, match]
+      properties:
+        id:
+          type: string
+        code:
+          description: Its 8-character seed code.
+          type: string
+        name:
+          description: The player's name, as saved with PUT /me/name, else "a player".
+          type: string
+        yours:
+          description: True when the caller is its player.
+          type: boolean
+        format:
+          $ref: "#/components/schemas/TournamentFormat"
+        snapshot:
+          type: string
+        deck:
+          description: The player's deck slug.
+          type: string
+        state:
+          type: string
+          enum: [open, over, dropped]
+        result:
+          description: Once over or dropped, the run's result (4-1, 6-3; PTQ 1st, 2nd, 3rd–4th, 5th–8th or the Swiss record); null while open.
+          type: [string, "null"]
+        record:
+          $ref: "#/components/schemas/RunRecordLine"
+        swiss:
+          description: A PTQ's record over its Swiss rounds played; the whole record for the other formats.
+          $ref: "#/components/schemas/RunRecordLine"
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: [string, "null"]
+          format: date-time
+        rounds:
+          description: The rounds paired so far, in order; an open run's last is the round to play.
+          type: array
+          items:
+            $ref: "#/components/schemas/TournamentRound"
+        match:
+          description: An open run's round's match, under way or paused; null when it is not started (or the run is not open).
+          oneOf:
+            - $ref: "#/components/schemas/TournamentMatch"
+            - type: "null"
+    MyTournaments:
+      type: object
+      additionalProperties: false
+      required: [open, finished, finishedFailed]
+      properties:
+        open:
+          description: The caller's runs under way, oldest first.
+          type: array
+          items:
+            $ref: "#/components/schemas/Tournament"
+        finished:
+          description: The caller's runs over or dropped, newest first, at most 50.
+          type: array
+          items:
+            $ref: "#/components/schemas/Tournament"
+        finishedFailed:
+          description: True when the runs games table couldn't be read just now; finished is then empty.
+          type: boolean
+    StandingRun:
+      description: One run in a format's standings or on a seed's page.
+      type: object
+      additionalProperties: false
+      required: [rank, id, code, name, you, snapshot, deck, state, result, record, swiss, gamesWon, gamesLost, opponents, startedAt, endedAt]
+      properties:
+        rank:
+          description: Its place, from 1.
+          type: integer
+        id:
+          description: The run's id, its page /t/<id>.
+          type: string
+        code:
+          type: string
+        name:
+          description: The player's name, as saved with PUT /me/name, else "a player".
+          type: string
+        you:
+          description: True on the caller's own runs.
+          type: boolean
+        snapshot:
+          type: string
+        deck:
+          type: string
+        state:
+          type: string
+          enum: [open, over, dropped]
+        result:
+          description: The run's result; null for a run under way.
+          type: [string, "null"]
+        record:
+          $ref: "#/components/schemas/RunRecordLine"
+        swiss:
+          description: A PTQ's record over its Swiss rounds; the whole record for the other formats.
+          $ref: "#/components/schemas/RunRecordLine"
+        gamesWon:
+          type: integer
+        gamesLost:
+          type: integer
+        opponents:
+          description: The decks met, in round order, with whether each round was in a PTQ's top eight.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [deck, topEight]
+            properties:
+              deck:
+                type: string
+              topEight:
+                type: boolean
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: [string, "null"]
+          format: date-time
+    Standings:
+      type: object
+      additionalProperties: false
+      required: [format, runs]
+      properties:
+        format:
+          $ref: "#/components/schemas/TournamentFormat"
+        runs:
+          description: The format's finished runs, best first, dropped ones last.
+          type: array
+          items:
+            $ref: "#/components/schemas/StandingRun"
+    TournamentSeed:
+      type: object
+      additionalProperties: false
+      required: [code, format, snapshot, deck, runs]
+      properties:
+        code:
+          type: string
+        format:
+          $ref: "#/components/schemas/TournamentFormat"
+        snapshot:
+          type: string
+        deck:
+          description: The deck every run of the code plays.
+          type: string
+        runs:
+          description: The finished runs in the format's order, then the runs under way, oldest first.
+          type: array
+          items:
+            $ref: "#/components/schemas/StandingRun"
+    SimGameInput:
+      type: object
+      additionalProperties: false
+      required: [snapshot, claudeDeck, playerDeck, ranBy, sessions]
+      properties:
+        snapshot:
+          type: string
+          description: A hosted snapshot, e.g. extended-oath-trix.
+        claudeDeck:
+          type: string
+          description: Seat 1's deck, a deck of the snapshot.
+        playerDeck:
+          type: string
+          description: Seat 2's deck, a deck of the snapshot.
+        seed:
+          type: [integer, "null"]
+          minimum: 0
+          description: The shuffle seed; left out or null, the game server picks one.
+        ranBy:
+          type: string
+          pattern: "^runner:\\S+$"
+          description: Who ran it, as its record says, e.g. runner:<job id>.
+        sessions:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+          description: The two seats' session ids (their Timewalk-Session), seat 1's first; different.
+        models:
+          type: [array, "null"]
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+            pattern: "^\\S+$"
+          description: Each seat's model, seat 1's first, e.g. claude-opus-5-5; each seat is labelled claude:<model>. Left out or null, both are labelled claude.
+    SimGameStarted:
+      type: object
+      additionalProperties: false
+      required: [gameId]
+      properties:
+        gameId:
+          type: string
+    SimGame:
+      type: object
+      additionalProperties: false
+      required: [gameId, state, finished, winner]
+      properties:
+        gameId:
+          type: string
+        state:
+          type: string
+          enum: [starting, playing, over]
+        finished:
+          type: [boolean, "null"]
+          description: "Over only, else null: whether it was played to its end."
+        winner:
+          type: [integer, "null"]
+          enum: [1, 2, null]
+          description: Over only, else null; the winning seat, null for a draw or an unfinished game.
     Error:
       type: object
       additionalProperties: false
