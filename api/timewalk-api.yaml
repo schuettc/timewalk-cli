@@ -997,8 +997,8 @@ paths:
       operationId: getSimGame
       summary: >-
         Where the caller's simulated game stands, for the runner to wait on: starting until its game server has
-        answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded, with
-        whether it finished and the winning seat.
+        answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended
+        unrecorded), kept a day, with whether it finished and the winning seat.
       parameters:
         - name: id
           in: path
@@ -1022,7 +1022,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such simulated game of the caller's (another's, a malformed id, or one ended and never recorded).
+          description: No such simulated game of the caller's (another's, a malformed id, or one over for more than a day).
           content:
             application/json:
               schema:

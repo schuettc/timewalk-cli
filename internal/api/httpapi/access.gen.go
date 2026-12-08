@@ -2357,7 +2357,7 @@ type ClientInterface interface {
 	// Corresponds with POST /sim/games (the `StartSimGame` operationId).
 	StartSimGame(ctx context.Context, body StartSimGameJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetSimGame Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded, with whether it finished and the winning seat.
+	// GetSimGame Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended unrecorded), kept a day, with whether it finished and the winning seat.
 	//
 	// Corresponds with GET /sim/games/{id} (the `GetSimGame` operationId).
 	GetSimGame(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3014,7 +3014,7 @@ func (c *Client) StartSimGame(ctx context.Context, body StartSimGameJSONRequestB
 	return c.Client.Do(req)
 }
 
-// GetSimGame Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded, with whether it finished and the winning seat.
+// GetSimGame Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended unrecorded), kept a day, with whether it finished and the winning seat.
 //
 // Corresponds with GET /sim/games/{id} (the `GetSimGame` operationId).
 func (c *Client) GetSimGame(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4688,7 +4688,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /sim/games (the `StartSimGame` operationId).
 	StartSimGameWithResponse(ctx context.Context, body StartSimGameJSONRequestBody, reqEditors ...RequestEditorFn) (*StartSimGameResponse, error)
 
-	// GetSimGameWithResponse Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded, with whether it finished and the winning seat.
+	// GetSimGameWithResponse Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended unrecorded), kept a day, with whether it finished and the winning seat.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -7281,7 +7281,7 @@ func (c *ClientWithResponses) StartSimGameWithResponse(ctx context.Context, body
 	return ParseStartSimGameResponse(rsp)
 }
 
-// GetSimGameWithResponse Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded, with whether it finished and the winning seat.
+// GetSimGameWithResponse Where the caller's simulated game stands, for the runner to wait on: starting until its game server has answered a seat, playing while it is on (or over and not yet recorded), over once it is recorded (or ended unrecorded), kept a day, with whether it finished and the winning seat.
 //
 // Returns a wrapper object for the known response body format(s).
 //
