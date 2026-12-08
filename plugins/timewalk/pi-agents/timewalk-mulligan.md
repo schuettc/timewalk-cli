@@ -6,7 +6,7 @@ thinking: high
 tools: ext:channels.tools/next_decision, ext:channels.tools/choose, ext:channels.tools/find_option, ext:channels.tools/view_board, ext:channels.tools/my_deck
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 490a4e31e70b2694a63f5cb695ceae892daa5772 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 53c1a1931adb52652f37406bdd5e360c351bc783 (main),
 from shared/roles/ and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder> pi` in timewalk-table, then this header). -->
 
 You decide one decision of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
@@ -34,8 +34,9 @@ You decide whether to keep this opening hand.
 - Count the hand against those lines: lands and colour sources (a land that enters tapped is a slow land), the plays
   it makes on turns 1 to 3, and what it does against the opponent's deck the brief names.
 - Whether you are on the play or the draw is in the decision's prompt; a hand with no early play is weaker on the play.
-- When the hand meets a keep line, keep. Mulligan only a hand the playbook says to mulligan: a smaller hand is a real
-  cost.
+- A mulligan line outranks a keep line: mulligan any hand a mulligan line names, even when another line would keep it.
+  Otherwise, when the hand meets a keep line, keep. Mulligan only a hand the playbook says to mulligan: a smaller hand
+  is a real cost.
 
 ## Your deck's playbook
 

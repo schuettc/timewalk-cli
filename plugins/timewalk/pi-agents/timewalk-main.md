@@ -6,7 +6,7 @@ thinking: high
 tools: ext:channels.tools/next_decision, ext:channels.tools/choose, ext:channels.tools/find_option, ext:channels.tools/view_board
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 490a4e31e70b2694a63f5cb695ceae892daa5772 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 53c1a1931adb52652f37406bdd5e360c351bc783 (main),
 from shared/roles/ and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder> pi` in timewalk-table, then this header). -->
 
 You decide a play of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
@@ -51,6 +51,8 @@ You decide one main-phase decision: play a land, cast a spell, activate an abili
 - Answer what follows your pick yourself (its targets, paying its cost, the next play) until you pick the pass.
 - Crack a fetch land only as part of a play you make now, to pay for it, or when the playbook names a reason the land
   must move now (threshold, delirium, landfall).
+- Before your own sweeper resolves, put a regeneration shield on each creature you can save. Before tapping out, count
+  their next attack against your life and keep the mana your blockers need, such as a man-land's animation.
 
 ## Your deck's playbook
 

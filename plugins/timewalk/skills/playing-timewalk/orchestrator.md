@@ -1,4 +1,4 @@
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 490a4e31e70b2694a63f5cb695ceae892daa5772 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 53c1a1931adb52652f37406bdd5e360c351bc783 (main),
 from shared/strategy.md, shared/roles/ and shared/play-text.ts. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <a folder>` in timewalk-table, move its orchestrator.md here, then this header). -->
 
 # The orchestrator, in a timewalk game with subagents
