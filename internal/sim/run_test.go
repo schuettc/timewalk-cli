@@ -256,7 +256,7 @@ func TestWithNothingQueuedTheRunnerPlaysTheLeastPlayedPairing(t *testing.T) {
 	if a.g.Decks[1] == "oath" { // the two start at once, in either order
 		a, b = b, a
 	}
-	if a.g.Job != FillerJob || a.g.Config != "opus-all" || a.g.Seed != nil || a.g.Decks != [2]string{"sligh", "trix"} {
+	if a.g.Job != FillerJob || a.g.Config != "opus-medium" || a.g.Seed != nil || a.g.Decks != [2]string{"sligh", "trix"} {
 		t.Errorf("first filler %+v", a.g)
 	}
 	if b.g.Decks != [2]string{"sligh", "oath"} {

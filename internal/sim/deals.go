@@ -16,7 +16,7 @@ import (
 // checkout's deals/calendar.json), the runner reads it every minute, and for
 // each day still to drop in the window (the next day to drop, tomorrow in the
 // calendar's time zone, and the deals_ahead days after it, default 2) that
-// isn't in deals.json yet, puts two opus-all jobs at the front of the queue:
+// isn't in deals.json yet, puts two opus-medium jobs at the front of the queue:
 // the par runs (3 games on the day's seed, Claude's deck in seat 1 and the
 // player's in seat 2) and the other seeds (10 games of the same decks on fresh
 // seeds). Then it records the day with the two job ids in deals.json, so a day
@@ -31,7 +31,7 @@ import (
 const (
 	parGames   = 3
 	seedsGames = 10
-	dealConfig = "opus-all"
+	dealConfig = FillerConfig
 )
 
 var difficulties = []string{"easy", "medium", "hard"}

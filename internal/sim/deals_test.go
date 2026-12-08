@@ -109,7 +109,7 @@ func TestEachDayToDropIsQueuedAtTheFrontOnceAsAParJobAndAnOtherSeedsJob(t *testi
 	for i, w := range want {
 		j := jobs[i]
 		if j.Deal == nil || j.Deal.Day != w.day || j.Deal.Run != w.run || !samePtr(j.Seed, w.seed) || j.Games != w.games ||
-			j.Decks != [2]string{"twin", "burn"} || j.Config != "opus-all" || j.Review || !id.MatchString(j.ID) || j.Snapshot != "modern-2015-twin-bloom" {
+			j.Decks != [2]string{"twin", "burn"} || j.Config != "opus-medium" || j.Review || !id.MatchString(j.ID) || j.Snapshot != "modern-2015-twin-bloom" {
 			t.Errorf("job %d = %+v", i, j)
 		}
 	}

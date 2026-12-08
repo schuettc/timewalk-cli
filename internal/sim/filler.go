@@ -11,14 +11,16 @@ import (
 
 // filler.go is the filler, ported from timewalk-table's mcp/src/sim/filler.ts:
 // with no queued game to start, the runner plays the pairing with the fewest
-// finished runner games at opus-all in the store, across every hosted
+// finished runner games at opus-medium in the store, across every hosted
 // season's pairs of different decks (/seasons). Either seat order is the same
 // pairing. Ties go to the snapshot with the fewest such games, then at
 // random; a pairing a running game is playing is skipped, so the games at
 // once are different pairings.
 
-// FillerConfig is the configuration filler games play.
-const FillerConfig = "opus-all"
+// FillerConfig is the configuration filler games play, and the deals' and
+// vet's jobs: opus-all with every effort at medium, for less of the week's
+// Claude usage per game.
+const FillerConfig = "opus-medium"
 
 // FillerJob is the job a filler game counts on: none, so its ran_by is runner:filler.
 const FillerJob = "filler"
@@ -57,12 +59,13 @@ func Pairings(seasons []api.Season) []Pairing {
 	return out
 }
 
-// FillerSQL is the store's count of finished runner games at opus-all, per
-// snapshot and pairing (a, b in alphabetical order), most played first, so a
-// result cut at 200 rows leaves out the least played, which count as 0. A
-// game just match played names its seats' configuration; a hosted simulated
-// game names none, and counts when both seats are labelled with opus-all's
-// model.
+// FillerSQL is the store's count of finished runner games at FillerConfig,
+// per snapshot and pairing (a, b in alphabetical order), most played first,
+// so a result cut at 200 rows leaves out the least played, which count as 0.
+// A game just match played names its seats' configuration; a hosted
+// simulated game names none, and counts when both seats are labelled with
+// FillerConfig's model. A label carries the model and no effort, so a hosted
+// game at opus-all counts as well as one at opus-medium.
 func FillerSQL() string {
 	model := "claude-opus-5-5"
 	if c, err := LoadConfig(FillerConfig); err == nil {
@@ -71,7 +74,7 @@ func FillerSQL() string {
 	label := "claude:" + model
 	return "select snapshot, least(seat1_deck, seat2_deck) a, greatest(seat1_deck, seat2_deck) b, count(*) n from games " +
 		"where finished and ran_by like 'runner:%' " +
-		"and ((json_extract_scalar(seats, '$[0].config') = 'opus-all' and json_extract_scalar(seats, '$[1].config') = 'opus-all') " +
+		fmt.Sprintf("and ((json_extract_scalar(seats, '$[0].config') = '%s' and json_extract_scalar(seats, '$[1].config') = '%s') ", FillerConfig, FillerConfig) +
 		"or (json_extract_scalar(seats, '$[0].config') is null and json_extract_scalar(seats, '$[1].config') is null " +
 		fmt.Sprintf("and seat1_label = '%s' and seat2_label = '%s')) ", label, label) +
 		"group by 1, 2, 3 order by n desc"

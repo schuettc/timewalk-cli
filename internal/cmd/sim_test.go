@@ -158,7 +158,7 @@ func TestSimVetQueuesTwoJobsPerFreshSeedAtTheFront(t *testing.T) {
 			t.Errorf("decks %v %v", a.Decks, b.Decks)
 		}
 		for _, j := range []sim.Job{a, b} {
-			if j.Games != 3 || j.Config != "opus-all" || j.Review || j.Vet == nil || j.Vet.Seed != *a.Seed || j.Deal != nil {
+			if j.Games != 3 || j.Config != "opus-medium" || j.Review || j.Vet == nil || j.Vet.Seed != *a.Seed || j.Deal != nil {
 				t.Errorf("vet job = %+v", j)
 			}
 		}
@@ -167,8 +167,8 @@ func TestSimVetQueuesTwoJobsPerFreshSeedAtTheFront(t *testing.T) {
 		}
 	}
 	_ = st.Change(func(q *[]sim.Job) error { *q = nil; return nil })
-	if _, err := simRun(t, "vet", "extended-oath-trix", "oath", "trix"); err != nil || len(queued(t, st)) != 8 {
-		t.Errorf("vet queues 4 seeds by default: %d jobs, %v", len(queued(t, st)), err)
+	if _, err := simRun(t, "vet", "extended-oath-trix", "oath", "trix"); err != nil || len(queued(t, st)) != 4 {
+		t.Errorf("vet queues 2 seeds by default: %d jobs, %v", len(queued(t, st)), err)
 	}
 	_ = st.Change(func(q *[]sim.Job) error { *q = nil; return nil })
 	if _, err := simRun(t, "vet", "extended-oath-trix", "oath", "burn"); err == nil || len(queued(t, st)) != 0 {
@@ -246,7 +246,7 @@ func TestSimVetWithAStackQueuesOneStackJobAtTheFront(t *testing.T) {
 	}
 	j := jobs[0]
 	if j.Snapshot != "extended-oath-trix" || j.Decks != [2]string{"sligh", "trix"} || j.Seed == nil || *j.Seed != 48213977 ||
-		j.Games != 3 || j.Config != "opus-all" || j.Review || j.Deal != nil || j.Vet == nil || *j.Vet != (sim.Vet{Seed: 48213977, Stack: "twin-puzzle"}) {
+		j.Games != 3 || j.Config != "opus-medium" || j.Review || j.Deal != nil || j.Vet == nil || *j.Vet != (sim.Vet{Seed: 48213977, Stack: "twin-puzzle"}) {
 		t.Errorf("stack vet job = %+v", j)
 	}
 	if want := fmt.Sprintf("stack twin-puzzle: %s, 3 games on seed 48213977, sligh in seat 1, trix in seat 2\n", j.ID); out != want {
