@@ -1,0 +1,5 @@
+{
+  "name": "baseline",
+  "seat": "single",
+  "model": "claude-fable-5-2"
+}

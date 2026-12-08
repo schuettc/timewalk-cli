@@ -1,0 +1,12 @@
+{
+  "name": "fable-all",
+  "orchestrator": { "model": "claude-fable-5-2" },
+  "roles": {
+    "mulligan": { "model": "claude-fable-5-2" },
+    "combat": { "model": "claude-fable-5-2" },
+    "main": { "model": "claude-fable-5-2" },
+    "rest": { "model": "claude-fable-5-2" },
+    "respond": { "model": "claude-fable-5-2" },
+    "plan": { "model": "claude-fable-5-2" }
+  }
+}

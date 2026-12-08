@@ -26,6 +26,14 @@ schema-gen:
 schema-gen-check:
     ./scripts/schema-gen-check.sh
 
+# Copy the seat configurations, role agents and strategy guide `timewalk sim` plays from a timewalk-table checkout into internal/sim/seats/.
+sim-seats table:
+    rm -rf internal/sim/seats/configs internal/sim/seats/roles
+    mkdir -p internal/sim/seats/configs internal/sim/seats/roles
+    cp {{table}}/configs/*.json internal/sim/seats/configs/
+    cp {{table}}/shared/roles/*.md internal/sim/seats/roles/
+    cp {{table}}/shared/strategy.md internal/sim/seats/strategy.md
+
 # What CI runs: the generated code's checks, gofmt, go vet, go test.
 verify: api-gen-check schema-gen-check
     test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
