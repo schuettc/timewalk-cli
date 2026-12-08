@@ -348,6 +348,9 @@ type SimGameInput struct {
 
 	// Snapshot A hosted snapshot, e.g. extended-oath-trix.
 	Snapshot string `json:"snapshot"`
+
+	// Stack A hand-built puzzle's stack to deal the game on (timewalk's deals/stacks/<name>.json, read from the published content), for a stack vet: the game server lays each seat's listed cards on top of its library, seat 1's from the stack's claude list and seat 2's from its player list, sets who plays first from it and skips mulligans, as a hosted stacked day's game. Its snapshot, decks and seed must be the body's. Left out or null, a seeded game.
+	Stack *string `json:"stack"`
 }
 
 // SimGameStarted defines model for SimGameStarted.
@@ -479,14 +482,14 @@ type ClientInterface interface {
 	// Corresponds with GET /seasons/{snapshot}/{deck} (the `GetDeck` operationId).
 	GetDeck(ctx context.Context, snapshot Snapshot, deck string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartSimGameWithBody A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+	// StartSimGameWithBody A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out. With stack, it is dealt on that hand-built puzzle's stack, as a hosted stacked day's game is.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /sim/games (the `StartSimGame` operationId).
 	StartSimGameWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartSimGame A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+	// StartSimGame A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out. With stack, it is dealt on that hand-built puzzle's stack, as a hosted stacked day's game is.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -559,7 +562,7 @@ func (c *Client) GetDeck(ctx context.Context, snapshot Snapshot, deck string, re
 	return c.Client.Do(req)
 }
 
-// StartSimGameWithBody A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+// StartSimGameWithBody A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out. With stack, it is dealt on that hand-built puzzle's stack, as a hosted stacked day's game is.
 //
 // Takes any type of body and a specified content type.
 //
@@ -576,7 +579,7 @@ func (c *Client) StartSimGameWithBody(ctx context.Context, contentType string, b
 	return c.Client.Do(req)
 }
 
-// StartSimGame A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+// StartSimGame A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out. With stack, it is dealt on that hand-built puzzle's stack, as a hosted stacked day's game is.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -910,14 +913,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /seasons/{snapshot}/{deck} (the `GetDeck` operationId).
 	GetDeckWithResponse(ctx context.Context, snapshot Snapshot, deck string, reqEditors ...RequestEditorFn) (*GetDeckResponse, error)
 
-	// StartSimGameWithBodyWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+	// StartSimGameWithBodyWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out. With stack, it is dealt on that hand-built puzzle's stack, as a hosted stacked day's game is.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /sim/games (the `StartSimGame` operationId).
 	StartSimGameWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartSimGameResponse, error)
 
-	// StartSimGameWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+	// StartSimGameWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out. With stack, it is dealt on that hand-built puzzle's stack, as a hosted stacked day's game is.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1370,7 +1373,7 @@ func (c *ClientWithResponses) GetDeckWithResponse(ctx context.Context, snapshot 
 	return ParseGetDeckResponse(rsp)
 }
 
-// StartSimGameWithBodyWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+// StartSimGameWithBodyWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out. With stack, it is dealt on that hand-built puzzle's stack, as a hosted stacked day's game is.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1383,7 +1386,7 @@ func (c *ClientWithResponses) StartSimGameWithBodyWithResponse(ctx context.Conte
 	return ParseStartSimGameResponse(rsp)
 }
 
-// StartSimGameWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out.
+// StartSimGameWithResponse A writer's simulated game: a hosted game whose two seats are both Claude, for the runner (timewalk sim run). The API launches its MicroVM as it launches any hosted game and answers the game's id. Each seat is then played by the Claude whose MCP calls carry that seat's session in the Timewalk-Session header, with the same play tools as a hosted game. It doesn't take the player's one live game. It is recorded as any hosted game is, with ranBy as given, no match, and each seat labelled claude:<model> from models, or claude when models is left out. With stack, it is dealt on that hand-built puzzle's stack, as a hosted stacked day's game is.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

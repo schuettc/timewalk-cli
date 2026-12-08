@@ -22,7 +22,10 @@ import (
 // seeds). Then it records the day with the two job ids in deals.json, so a day
 // is queued once. A day with a difficulty (easy, medium or hard) gets only the
 // other-seeds job: `just deals add` rated it from its vetting games, which are
-// already its par games. A missing or unreadable calendar, or a malformed day,
+// already its par games. A day with a stack (a hand-built puzzle) gets no
+// job: its par games are the stack vet's (`timewalk sim vet --stack`), and
+// other seeds would deal other hands; it is recorded with no jobs, so it is
+// logged once. A missing or unreadable calendar, or a malformed day,
 // is logged and skipped.
 
 const (
@@ -42,12 +45,14 @@ type dealDay struct {
 	ClaudeDeck any `json:"claudeDeck"`
 	Seed       any `json:"seed"`
 	Difficulty any `json:"difficulty"`
+	Stack      any `json:"stack"`
 }
 
-// queuedDay is a day's jobs in deals.json; a rated day has no par job.
+// queuedDay is a day's jobs in deals.json; a rated day has no par job, a
+// stacked day none.
 type queuedDay struct {
 	Par   string `json:"par,omitempty"`
-	Seeds string `json:"seeds"`
+	Seeds string `json:"seeds,omitempty"`
 }
 
 // daysAhead are the days still to drop, as YYYY-MM-DD: the next one
@@ -128,6 +133,7 @@ func (s State) QueueDeals(calendar string, ahead int, now time.Time, log func(st
 			return err
 		}
 		var added []Job
+		recorded := false
 		for _, day := range window {
 			if _, ok := queued[day]; ok {
 				continue
@@ -137,6 +143,12 @@ func (s State) QueueDeals(calendar string, ahead int, now time.Time, log func(st
 				continue
 			}
 			d := days[i]
+			if stack, ok := d.Stack.(string); ok && stack != "" {
+				queued[day] = queuedDay{}
+				recorded = true
+				log(fmt.Sprintf("deal %s queues no games: it is the stack %s, whose par games are its stack vet's", day, stack))
+				continue
+			}
 			if why := d.malformed(); why != "" {
 				log(fmt.Sprintf("deal %s not queued: in %s, %s", day, calendar, why))
 				continue
@@ -162,6 +174,9 @@ func (s State) QueueDeals(calendar string, ahead int, now time.Time, log func(st
 			log(fmt.Sprintf("queued deal %s: %s against %s in %s, par %s on seed %d, other seeds %s", day, claude, player, snapshot, par.ID, seed, seeds.ID))
 		}
 		if len(added) == 0 {
+			if recorded {
+				return s.writeJSON("deals.json", queued)
+			}
 			return nil
 		}
 		jobs, err := s.Queue()

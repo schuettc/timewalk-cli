@@ -81,6 +81,9 @@ func TestAGamePlaysToItsEndWithOneClaudePerSeat(t *testing.T) {
 	if m := body["models"].([]any); len(m) != 2 || m[0] != "claude-opus-5-5" || m[1] != "claude-opus-5-5" {
 		t.Errorf("models = %v", body["models"])
 	}
+	if body["stack"] != nil {
+		t.Errorf("a seeded game's stack = %v", body["stack"])
+	}
 	for i, seat := range []string{"1", "2"} {
 		args := s.args(t, seat)
 		session := sessions[i].(string)
@@ -309,5 +312,18 @@ func TestASeatWhoseClaudeCannotStartIsRefused(t *testing.T) {
 func TestEndWaitOutlastsTheAPIsStaleClaimAndItsSweep(t *testing.T) {
 	if DefaultEndWait < 20*time.Minute {
 		t.Errorf("DefaultEndWait = %s: the API's 10-minute stale claim and 5-minute sweep can take longer", DefaultEndWait)
+	}
+}
+
+func TestAGameOnAStackStartsWithIt(t *testing.T) {
+	s := newGameSetup(t)
+	s.api.overAfter = 1
+	seed := int64(42)
+	r := Play(context.Background(), s.opts, Game{Job: "j-stack0", Snapshot: "extended-oath-trix", Decks: [2]string{"oath", "trix"}, Seed: &seed, Config: "opus-all", Stack: "twin-puzzle"})
+	if r.ID == "" {
+		t.Fatalf("result = %+v", r)
+	}
+	if body := s.api.starts[0]; body["stack"] != "twin-puzzle" || body["seed"] != 42.0 {
+		t.Errorf("POST /sim/games = %v", body)
 	}
 }

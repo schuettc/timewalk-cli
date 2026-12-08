@@ -92,3 +92,29 @@ func TestSeatOrderSwapsASeedlessJobsDecksAndKeepsASeededOnes(t *testing.T) {
 		t.Error("a seeded job keeps its first deck in seat 1")
 	}
 }
+
+func TestAStackVetsLineNamesItsStack(t *testing.T) {
+	seed := int64(8)
+	j := job("j-abc123", [2]string{"oath", "trix"})
+	j.Seed, j.Games, j.Vet = &seed, 3, &Vet{Seed: 8, Stack: "twin-puzzle"}
+	if got := JobLine(j); !strings.HasSuffix(got, "seed 8  opus-all  0 of 3 played, 3 to go  stack vet twin-puzzle") {
+		t.Errorf("line = %q", got)
+	}
+}
+
+func TestAQueueWrittenBeforeStacksReadsAndWritesUnchanged(t *testing.T) {
+	st := State{Dir: t.TempDir()}
+	old := `{"id":"j-0a1b2c","added":"2026-12-07T10:00:00.000Z","snapshot":"extended-oath-trix","decks":["oath","trix"],"seed":9,"games":3,"config":"opus-all","review":false,"finished":1,"played":0,"done":false,"vet":{"seed":9}}` + "\n" +
+		`{"id":"j-3d4e5f","added":"2026-12-07T10:00:00.000Z","snapshot":"extended-oath-trix","decks":["sligh","trix"],"seed":null,"games":10,"config":"opus-all","review":false,"finished":0,"played":0,"done":false,"deal":{"day":"2026-12-08","run":"seeds"}}` + "\n"
+	_ = os.MkdirAll(st.Dir, 0o755)
+	if err := os.WriteFile(filepath.Join(st.Dir, "queue.jsonl"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Change(func(*[]Job) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	jobs, _ := st.Queue()
+	if b, _ := os.ReadFile(filepath.Join(st.Dir, "queue.jsonl")); string(b) != old || jobs[0].Vet.Stack != "" {
+		t.Errorf("queue.jsonl = %s", b)
+	}
+}
