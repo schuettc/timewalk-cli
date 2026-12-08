@@ -231,3 +231,39 @@ func TestSimRunRefusesWhenClaudeIsMissingBeforeTakingTheLock(t *testing.T) {
 		t.Error("run took its lock before checking for claude")
 	}
 }
+
+func TestSimVetWithAStackQueuesOneStackJobAtTheFront(t *testing.T) {
+	st := useSeasons(t)
+	_, _ = simRun(t, "add", "extended-oath-trix", "oath", "trix")
+	older := queued(t, st)[0]
+	out, err := simRun(t, "vet", "extended-oath-trix", "sligh", "trix", "--seed", "48213977", "--stack", "twin-puzzle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := queued(t, st)
+	if len(jobs) != 2 || jobs[1].ID != older.ID {
+		t.Fatalf("jobs = %+v", jobs)
+	}
+	j := jobs[0]
+	if j.Snapshot != "extended-oath-trix" || j.Decks != [2]string{"sligh", "trix"} || j.Seed == nil || *j.Seed != 48213977 ||
+		j.Games != 3 || j.Config != "opus-all" || j.Review || j.Deal != nil || j.Vet == nil || *j.Vet != (sim.Vet{Seed: 48213977, Stack: "twin-puzzle"}) {
+		t.Errorf("stack vet job = %+v", j)
+	}
+	if want := fmt.Sprintf("stack twin-puzzle: %s, 3 games on seed 48213977, sligh in seat 1, trix in seat 2\n", j.ID); out != want {
+		t.Errorf("out = %q, want %q", out, want)
+	}
+	for _, bad := range [][]string{
+		{"vet", "extended-oath-trix", "sligh", "trix", "--stack", "twin-puzzle"},
+		{"vet", "extended-oath-trix", "sligh", "trix", "--seed", "1", "--stack", "twin-puzzle", "--seeds", "2"},
+		{"vet", "extended-oath-trix", "sligh", "trix", "--seed", "1", "--stack", "Twin_Puzzle"},
+		{"vet", "extended-oath-trix", "sligh", "trix", "--seed", "1"},
+		{"vet", "extended-oath-trix", "sligh", "burn", "--seed", "1", "--stack", "twin-puzzle"},
+	} {
+		if _, err := simRun(t, bad...); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	if n := len(queued(t, st)); n != 2 {
+		t.Errorf("a refused vet queued: %d jobs", n)
+	}
+}

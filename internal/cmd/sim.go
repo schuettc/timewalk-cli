@@ -32,6 +32,7 @@ import (
 const simUsage = `usage:
   timewalk sim add <snapshot> <deck> <deck> [--seed <n>] [--games <n>] [--config <name>] [--review]
   timewalk sim vet <snapshot> <deck> <deck> [--seeds <n>]
+  timewalk sim vet <snapshot> <claude-deck> <player-deck> --seed <n> --stack <name>
   timewalk sim list [--all]
   timewalk sim remove <id>
   timewalk sim resume
@@ -52,6 +53,11 @@ seat configuration both seats play (default opus-all; there are
 and whether its finished games are reviewed. vet vets a matchup for the
 Daily Shuffle: for each of --seeds fresh seeds (default 4) it puts two
 3-game opus-all jobs at the front of the queue, one with each deck in seat 2.
+vet --stack vets a hand-built puzzle: one 3-game opus-all job at the front
+of the queue on the stack's snapshot, decks and seed (as its file in
+timewalk's deals/stacks/ has them), Claude's deck in seat 1 and the
+player's in seat 2, each game dealt the stack; the API refuses a stack
+whose snapshot, decks or seed aren't these.
 list shows the jobs not done (--all: every job) and the pause if one stands;
 remove drops a job; resume clears the usage guard's pause.
 
@@ -92,6 +98,11 @@ func runSim(args []string, out io.Writer) error {
 		}
 		if err := st.Change(func(jobs *[]sim.Job) error { *jobs = append(vet, *jobs...); return nil }); err != nil {
 			return err
+		}
+		if len(vet) == 1 && vet[0].Vet.Stack != "" {
+			j := vet[0]
+			fmt.Fprintf(out, "stack %s: %s, %d games on seed %d, %s in seat 1, %s in seat 2\n", j.Vet.Stack, j.ID, j.Games, *j.Seed, j.Decks[0], j.Decks[1])
+			return nil
 		}
 		for i := 0; i+1 < len(vet); i += 2 {
 			fmt.Fprintf(out, "seed %d: %s %s in seat 2, %s %s in seat 2\n", vet[i].Vet.Seed, vet[i].ID, vet[i].Decks[1], vet[i+1].ID, vet[i+1].Decks[1])
@@ -184,6 +195,8 @@ type simFlags struct {
 	config     string
 	review     bool
 	seeds      int
+	seedsSet   bool
+	stack      string
 }
 
 // parseSimFlags reads the positional arguments and the flags allowed.
@@ -222,7 +235,7 @@ func parseSimFlags(args []string, allowed ...string) (simFlags, error) {
 			}
 		case "--seeds":
 			if n, err = whole(a, &i, 1); err == nil {
-				f.seeds = int(n)
+				f.seeds, f.seedsSet = int(n), true
 			}
 		case "--config":
 			i++
@@ -230,6 +243,12 @@ func parseSimFlags(args []string, allowed ...string) (simFlags, error) {
 				return f, fmt.Errorf("--config needs a configuration's name\n%s", simUsage)
 			}
 			f.config = args[i]
+		case "--stack":
+			i++
+			if i >= len(args) {
+				return f, fmt.Errorf("--stack needs a stack's name\n%s", simUsage)
+			}
+			f.stack = args[i]
 		case "--review":
 			f.review = true
 		default:
@@ -317,18 +336,37 @@ const (
 
 // parseSimVet is the jobs vet queues, in queue order: for each fresh seed
 // (1 to 2^31-1), one job with the first deck in seat 1 and one the other
-// way round, each 3 games on that seed with opus-all.
+// way round, each 3 games on that seed with opus-all. With --stack, one job:
+// 3 games on the stack's seed (--seed), the first deck (Claude's) in seat 1,
+// each dealt the stack.
 func parseSimVet(args []string) ([]sim.Job, error) {
-	f, err := parseSimFlags(args, "--seeds")
+	f, err := parseSimFlags(args, "--seeds", "--seed", "--stack")
 	if err != nil {
 		return nil, err
 	}
 	if len(f.positional) != 3 {
 		return nil, fmt.Errorf("vet takes a snapshot and two decks\n%s", simUsage)
 	}
+	if f.stack == "" && f.seed != nil {
+		return nil, fmt.Errorf("--seed is the stack's seed, with --stack; vet picks its own seeds otherwise\n%s", simUsage)
+	}
+	if f.stack != "" {
+		if f.seed == nil || f.seedsSet {
+			return nil, fmt.Errorf("vet --stack takes the stack's seed with --seed, and no --seeds\n%s", simUsage)
+		}
+		if !simSlug(f.stack) {
+			return nil, fmt.Errorf("stack %s is not lower-case letters, digits and hyphens", f.stack)
+		}
+	}
 	p := f.positional
 	if err := checkPairing(p[0], p[1], p[2], vetConfig); err != nil {
 		return nil, err
+	}
+	if f.stack != "" {
+		return []sim.Job{{
+			ID: sim.NewJobID(), Added: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Snapshot: p[0], Decks: [2]string{p[1], p[2]},
+			Seed: f.seed, Games: vetGames, Config: vetConfig, Vet: &sim.Vet{Seed: *f.seed, Stack: f.stack},
+		}}, nil
 	}
 	var seeds []int64
 	for len(seeds) < f.seeds {

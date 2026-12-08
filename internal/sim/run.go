@@ -243,7 +243,7 @@ func (r *Runner) start(ctx context.Context, settings Settings, games []*running,
 			if sofar >= j.Games {
 				break
 			}
-			games = append(games, r.launch(ctx, done, j.ID, Game{Job: j.ID, Snapshot: j.Snapshot, Decks: seatOrder(j.Decks, sofar, j.Seed), Seed: j.Seed, Config: j.Config, Review: j.Review}))
+			games = append(games, r.launch(ctx, done, j.ID, Game{Job: j.ID, Snapshot: j.Snapshot, Decks: seatOrder(j.Decks, sofar, j.Seed), Seed: j.Seed, Config: j.Config, Review: j.Review, Stack: j.stack()}))
 			slots--
 		}
 	}

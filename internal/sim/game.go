@@ -128,7 +128,8 @@ func (r Remote) SearchGames(ctx context.Context, sql string) (api.SearchResult, 
 
 // Game is one game to play: its job (its record's ran_by is runner:<Job>),
 // the decks in seat order, its seed or none, the configuration both seats
-// play, and whether a finished game is reviewed.
+// play, whether a finished game is reviewed, and the hand-built puzzle's
+// stack it is dealt on, or "" for a seeded game.
 type Game struct {
 	Job      string
 	Snapshot string
@@ -136,6 +137,7 @@ type Game struct {
 	Seed     *int64
 	Config   string
 	Review   bool
+	Stack    string
 }
 
 // Options are how a game is played.
@@ -306,9 +308,13 @@ func Play(ctx context.Context, o Options, g Game) Result {
 		s := int(*g.Seed)
 		seed = &s
 	}
+	var stack *string
+	if g.Stack != "" {
+		stack = &g.Stack
+	}
 	id, err := o.API.StartSimGame(ctx, api.SimGameInput{
 		Snapshot: g.Snapshot, ClaudeDeck: g.Decks[0], PlayerDeck: g.Decks[1], Seed: seed,
-		RanBy: "runner:" + g.Job, Sessions: sessions, Models: &models,
+		RanBy: "runner:" + g.Job, Sessions: sessions, Models: &models, Stack: stack,
 	})
 	if err != nil {
 		return startFailed(err)

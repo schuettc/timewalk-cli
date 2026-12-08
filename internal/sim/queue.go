@@ -47,7 +47,8 @@ type Job struct {
 	// Deal is set on a job the runner queued for a day of the deals calendar.
 	Deal *Deal `json:"deal,omitempty"`
 	// Vet is set on a job `timewalk sim vet` queued: the seed it vets, played
-	// from the side whose deck is in seat 2.
+	// from the side whose deck is in seat 2; or, with its stack, the
+	// hand-built puzzle whose games it plays.
 	Vet *Vet `json:"vet,omitempty"`
 }
 
@@ -57,9 +58,21 @@ type Deal struct {
 	Run string `json:"run"`
 }
 
-// Vet is the seed a vetting job vets.
+// Vet is the seed a vetting job vets. Stack is set on a stack vet (`timewalk
+// sim vet --stack`): every game of the job is started on that stack, Claude's
+// deck in seat 1 and the player's in seat 2. A queue written before stacks
+// has none and reads, and is written, as it was.
 type Vet struct {
-	Seed int64 `json:"seed"`
+	Seed  int64  `json:"seed"`
+	Stack string `json:"stack,omitempty"`
+}
+
+// stack is the stack a job's games are dealt on: a stack vet's, else "".
+func (j Job) stack() string {
+	if j.Vet == nil {
+		return ""
+	}
+	return j.Vet.Stack
 }
 
 // isDone says whether a job's finished and unfinished games reach its count.
@@ -98,7 +111,9 @@ func JobLine(j Job) string {
 		}
 		parts = append(parts, "deal "+j.Deal.Day+" "+run)
 	}
-	if j.Vet != nil {
+	if j.Vet != nil && j.Vet.Stack != "" {
+		parts = append(parts, "stack vet "+j.Vet.Stack)
+	} else if j.Vet != nil {
 		parts = append(parts, fmt.Sprintf("vet %d %s in seat 2", j.Vet.Seed, j.Decks[1]))
 	}
 	if j.Done {

@@ -179,3 +179,25 @@ func TestAMalformedDayIsLeftUnrecordedAndADayWithADifficultyGetsNoParJob(t *test
 		t.Errorf("the fixed day was not queued: %d jobs", len(d.jobs(t)))
 	}
 }
+
+func TestAStackedDayQueuesNothingAndIsRecordedOnce(t *testing.T) {
+	d := newDealsSetup(t)
+	stacked := calendarDay("2026-12-07", 7)
+	stacked["stack"], stacked["difficulty"] = "twin-puzzle", "hard"
+	d.write(t, map[string]any{"timeZone": "America/Chicago", "days": []any{stacked}})
+	d.queue(t)
+	if jobs := d.jobs(t); len(jobs) != 0 {
+		t.Fatalf("jobs = %+v", jobs)
+	}
+	if !strings.Contains(strings.Join(d.lines, "\n"), "deal 2026-12-07 queues no games: it is the stack twin-puzzle") {
+		t.Errorf("lines = %q", d.lines)
+	}
+	if _, ok := d.queued(t)["2026-12-07"]; !ok {
+		t.Errorf("deals.json = %v", d.queued(t))
+	}
+	d.lines = nil
+	d.queue(t)
+	if len(d.lines) != 0 || len(d.jobs(t)) != 0 {
+		t.Errorf("queued again: %q", d.lines)
+	}
+}

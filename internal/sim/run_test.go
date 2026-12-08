@@ -372,3 +372,15 @@ func TestAUsageRefusalWithNoResetHoldsTheNextStart(t *testing.T) {
 		t.Errorf("the next start came %s after a usage refusal", waited)
 	}
 }
+
+func TestAStackVetsGamesStartOnItsStack(t *testing.T) {
+	s := newRunSetup(t, `{"max_games": 1, "filler": false}`)
+	seed := int64(9)
+	j := job("j-stack0", [2]string{"oath", "trix"})
+	j.Seed, j.Games, j.Vet = &seed, 3, &Vet{Seed: 9, Stack: "twin-puzzle"}
+	s.add(j)
+	s.start()
+	if g := s.next().g; g.Stack != "twin-puzzle" || g.Decks != [2]string{"oath", "trix"} || g.Seed == nil || *g.Seed != 9 {
+		t.Errorf("started %+v", g)
+	}
+}
