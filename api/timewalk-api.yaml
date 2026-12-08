@@ -1,5 +1,5 @@
 # Copied (below this header) from timewalk-table's api/timewalk-api.yaml at commit
-# 1b7fd4debf74108f1f216e3ee92475490d21399c (sim-games), only the routes the CLI calls: the access routes (/games/{id}/access,
+# 4dcf4a4d9108a436c814cdcf20c1fd51b2b77f52 (main, #110), only the routes the CLI calls: the access routes (/games/{id}/access,
 # /games/live/access), /sim/games, /sim/games/{id}, /seasons and /seasons/{snapshot}/{deck}, and the components they
 # reference. timewalk-table is the source: change it there first, copy it here again with this header's commit and
 # routes updated, then run `just api-gen`.
