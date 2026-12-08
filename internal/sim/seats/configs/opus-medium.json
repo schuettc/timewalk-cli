@@ -1,0 +1,12 @@
+{
+  "name": "opus-medium",
+  "orchestrator": { "model": "claude-opus-5-5", "effort": "medium" },
+  "roles": {
+    "mulligan": { "model": "claude-opus-5-5", "effort": "medium" },
+    "combat": { "model": "claude-opus-5-5", "effort": "medium" },
+    "main": { "model": "claude-opus-5-5", "effort": "medium" },
+    "rest": { "model": "claude-opus-5-5", "effort": "medium" },
+    "respond": { "model": "claude-opus-5-5", "effort": "medium" },
+    "plan": { "model": "claude-opus-5-5", "effort": "medium" }
+  }
+}

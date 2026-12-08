@@ -25,7 +25,7 @@ func TestRolesAreTheRoleFilesButPlanInTheirOrder(t *testing.T) {
 
 func TestEveryConfigurationLoadsAndNamesEveryRole(t *testing.T) {
 	names := ConfigNames()
-	if want := []string{"baseline", "fable-all", "opus-all", "opus-high-haiku-low", "sonnet-medium"}; !slices.Equal(names, want) {
+	if want := []string{"baseline", "fable-all", "opus-all", "opus-high-haiku-low", "opus-medium", "sonnet-medium"}; !slices.Equal(names, want) {
 		t.Fatalf("ConfigNames() = %v", names)
 	}
 	for _, n := range names {
@@ -44,6 +44,10 @@ func TestEveryConfigurationLoadsAndNamesEveryRole(t *testing.T) {
 	opus, _ := LoadConfig("opus-all")
 	if opus.Single() || opus.SeatModel() != (ModelEffort{Model: "claude-opus-5-5", Effort: "high"}) {
 		t.Errorf("opus-all = %+v", opus)
+	}
+	medium, _ := LoadConfig("opus-medium")
+	if medium.Single() || medium.SeatModel() != (ModelEffort{Model: "claude-opus-5-5", Effort: "medium"}) {
+		t.Errorf("opus-medium = %+v", medium)
 	}
 	if _, err := LoadConfig("nope"); err == nil || !strings.Contains(err.Error(), "opus-all") {
 		t.Errorf("LoadConfig(nope) = %v, want the configurations named", err)
