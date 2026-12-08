@@ -87,6 +87,14 @@ func Commands() []Command {
 			Run:   runGames,
 		},
 		{
+			Name:    "sim",
+			Summary: "Run Claude against Claude: queue simulated games and play them",
+			Usage:   "timewalk sim add|vet|list|remove|resume|run ...",
+			Detail:  simDetail(),
+			Group:   GroupGames,
+			Run:     runSim,
+		},
+		{
 			Name:    "watch",
 			Summary: "Print a line for Claude each time it is Claude's move in your live game",
 			Usage:   "timewalk watch",
