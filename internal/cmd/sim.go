@@ -51,11 +51,11 @@ one per game (a seedless job swaps the decks' seats from game to game), the
 seat configuration both seats play (default opus-all; there are
 ` + strings.Join(sim.ConfigNames(), ", ") + `),
 and whether its finished games are reviewed. vet vets a matchup for the
-Daily Shuffle: for each of --seeds fresh seeds (default 4) it puts two
-3-game opus-all jobs at the front of the queue, one with each deck in seat 2.
-vet --stack vets a hand-built puzzle: one 3-game opus-all job at the front
-of the queue on the stack's snapshot, decks and seed (as its file in
-timewalk's deals/stacks/ has them), Claude's deck in seat 1 and the
+Daily Shuffle: for each of --seeds fresh seeds (default 2) it puts two
+3-game opus-medium jobs at the front of the queue, one with each deck in
+seat 2. vet --stack vets a hand-built puzzle: one 3-game opus-medium job at
+the front of the queue on the stack's snapshot, decks and seed (as its file
+in timewalk's deals/stacks/ has them), Claude's deck in seat 1 and the
 player's in seat 2, each game dealt the stack; the API refuses a stack
 whose snapshot, decks or seed aren't these.
 list shows the jobs not done (--all: every job) and the pause if one stands;
@@ -63,7 +63,8 @@ remove drops a job; resume clears the usage guard's pause.
 
 run keeps up to max_games games going (default 3), the queue's front first,
 else filler games: the least-played pairing of the hosted seasons at
-opus-all. It prints a line as each game starts and ends, and checks the
+opus-medium (opus-all with every effort at medium), which the Daily
+Shuffle's par games play too. It prints a line as each game starts and ends, and checks the
 queue every 5 seconds when it has nothing to start. Ctrl-C starts nothing
 more and waits for the running games to end and count; a second Ctrl-C stops
 them. One run at a time on a machine.
@@ -201,7 +202,7 @@ type simFlags struct {
 
 // parseSimFlags reads the positional arguments and the flags allowed.
 func parseSimFlags(args []string, allowed ...string) (simFlags, error) {
-	f := simFlags{games: 1, config: sim.FillerConfig, seeds: 4}
+	f := simFlags{games: 1, config: addConfig, seeds: vetSeeds}
 	whole := func(flag string, i *int, min int64) (int64, error) {
 		*i++
 		if *i >= len(args) {
@@ -328,15 +329,19 @@ func parseSimAdd(args []string) (sim.Job, error) {
 	}, nil
 }
 
-// The games each side of a vetted seed plays, and the configuration.
+// add's configuration when it is given no --config; vet's fresh seeds when
+// it is given no --seeds, the games each side of a vetted seed plays, and the
+// configuration vet's jobs play.
 const (
+	addConfig = "opus-all"
+	vetSeeds  = 2
 	vetGames  = 3
-	vetConfig = "opus-all"
+	vetConfig = sim.FillerConfig
 )
 
 // parseSimVet is the jobs vet queues, in queue order: for each fresh seed
 // (1 to 2^31-1), one job with the first deck in seat 1 and one the other
-// way round, each 3 games on that seed with opus-all. With --stack, one job:
+// way round, each 3 games on that seed with opus-medium. With --stack, one job:
 // 3 games on the stack's seed (--seed), the first deck (Claude's) in seat 1,
 // each dealt the stack.
 func parseSimVet(args []string) ([]sim.Job, error) {

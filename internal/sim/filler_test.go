@@ -52,11 +52,11 @@ func TestTheFillerPicksTheLeastPlayedPairingSkippingThoseBeingPlayed(t *testing.
 	}
 }
 
-func TestTheFillerCountsOpusAllRunnerGamesLocalAndHosted(t *testing.T) {
+func TestTheFillerCountsOpusMediumRunnerGamesLocalAndHosted(t *testing.T) {
 	sql := FillerSQL()
 	for _, want := range []string{
 		"finished and ran_by like 'runner:%'",
-		"json_extract_scalar(seats, '$[0].config') = 'opus-all' and json_extract_scalar(seats, '$[1].config') = 'opus-all'",
+		"json_extract_scalar(seats, '$[0].config') = 'opus-medium' and json_extract_scalar(seats, '$[1].config') = 'opus-medium'",
 		fmt.Sprintf("seat1_label = 'claude:%s' and seat2_label = 'claude:%s'", "claude-opus-5-5", "claude-opus-5-5"),
 		"group by 1, 2, 3 order by n desc",
 	} {
