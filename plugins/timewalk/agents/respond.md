@@ -7,7 +7,7 @@ tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewa
 omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 490a4e31e70b2694a63f5cb695ceae892daa5772 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 53c1a1931adb52652f37406bdd5e360c351bc783 (main),
 from shared/roles/ and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You decide a play of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
@@ -47,6 +47,8 @@ of combat, a spell in its end step.
 - Answer what follows your pick yourself (its targets, paying its cost, the next play) until you pick the pass.
 - Crack a fetch land only as part of a play you make now, to pay for it, or when the playbook names a reason the land
   must move now (threshold, delirium, landfall).
+- Use a land-tapper like Rishadan Port in the opponent's upkeep: on your own turn it only stops what they could cast
+  with that land right then, and it stays tapped through their turn.
 
 ## Your deck's playbook
 
