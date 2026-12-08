@@ -469,6 +469,7 @@ func startSeat(o Options, cfg SeatConfig, g Game, dir string, n int, session str
 	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = out, errOut
 	cmd.Env = seatEnv(os.Environ())
+	cmd.SysProcAttr = ownGroup()
 	if err := cmd.Start(); err != nil {
 		out.Close()
 		errOut.Close()

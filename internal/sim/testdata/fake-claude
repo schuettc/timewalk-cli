@@ -2,7 +2,8 @@
 # A stand-in for one seat's `claude -p` in internal/sim's tests (CLAUDE_BIN).
 # Its seat is the number in its --mcp-config's file name (mcp-seat<n>.json).
 # It writes its arguments, one per line, to seat<n>.args in FAKE_OUT, and the
-# session its channel would name to seat<n>.env, then prints a stream-json
+# session its channel would name to seat<n>.env and its process group to
+# seat<n>.pgid, then prints a stream-json
 # init line and FAKE_RATE_LIMIT<n> (a rate_limit_event line) when set. What it
 # does next is FAKE_MODE<n>:
 #   play (the default): waits for ./over in its folder (the fake API writes it
@@ -25,6 +26,7 @@ for a in "$@"; do
   printf '%s\n' "$a" >>"$out/seat$seat.args"
 done
 printf 'CLAUDE_CODE_SESSION_ID=%s AGENT_SESSION_CHILD=%s\n' "${CLAUDE_CODE_SESSION_ID:-}" "${AGENT_SESSION_CHILD:-}" >"$out/seat$seat.env"
+ps -o pgid= -p $$ | tr -d ' ' >"$out/seat$seat.pgid"
 echo '{"type":"system","subtype":"init"}'
 eval "rl=\${FAKE_RATE_LIMIT$seat:-}"
 if [ -n "$rl" ]; then
