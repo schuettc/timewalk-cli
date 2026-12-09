@@ -144,8 +144,10 @@ func TestPluginSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(readme), "playing-timewalk/orchestrator.md") {
-		t.Error("README's pi setup does not install orchestrator.md beside the playing skill")
+	// pi's copies come from the binary (`timewalk setup pi`, tested in
+	// internal/cmd/setup_test.go), so the README names the command, not the files.
+	if !strings.Contains(string(readme), "timewalk setup pi") {
+		t.Error("README's pi setup does not run `timewalk setup pi`")
 	}
 	if !strings.Contains(string(readme), "## Contribute snapshots and playbooks") {
 		t.Error("README lacks its Contribute snapshots and playbooks section")
@@ -202,7 +204,7 @@ func TestPluginAgents(t *testing.T) {
 }
 
 // The pi agents: plugins/timewalk/pi-agents/timewalk-<role>.md, which the
-// README's pi setup fetches into ~/.pi/agent/agents/. Each is copied from
+// binary embeds and `timewalk setup pi` writes into ~/.pi/agent/agents/. Each is copied from
 // timewalk-table's `just plugin-agents <folder> pi` with the header naming the
 // commit; its name has no colon (pi's agent names are plain) and its tools are
 // only the timewalk channel's, ext:channels.tools/<tool>.
@@ -215,15 +217,8 @@ func TestPluginPiAgents(t *testing.T) {
 	if len(entries) != len(roles) {
 		t.Errorf("plugins/timewalk/pi-agents has %d files, want the %d this test checks", len(entries), len(roles))
 	}
-	readme, err := os.ReadFile("README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, role := range roles {
 		file := "timewalk-" + role + ".md"
-		if !strings.Contains(string(readme), file) {
-			t.Errorf("README's pi setup does not fetch %s", file)
-		}
 		b, err := os.ReadFile("plugins/timewalk/pi-agents/" + file)
 		if err != nil {
 			t.Error(err)

@@ -88,7 +88,7 @@ then open a new PowerShell window and run `timewalk login`, and in Claude Code:
 
 ### Playing from pi instead
 
-If you play from pi, paste the setup prompt from the README's [Play Claude from pi](../README.md#play-claude-from-pi) section into pi.
+If you play from pi, install timewalk (or run `timewalk update`), sign in with `timewalk login`, run `timewalk setup pi`, then `/reload` in pi. The README's [Play Claude from pi](../README.md#play-claude-from-pi) says what it installs. `timewalk update` keeps pi's copy of the skill current from then on.
 
 ### Start a game from Claude
 
