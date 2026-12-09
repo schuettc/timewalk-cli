@@ -35,7 +35,8 @@ import (
 // process, `timewalk watch` over ~/.timewalk/run/<session>.sock.
 
 const channelInstructions = "timewalk's game tools (new_game, next_decision, choose and the rest) are this " +
-	"channel's. A game this session plays (one it started without hosted, or took over) belongs to it: another " +
+	"channel's. When the player asks for a game, first read the playing-timewalk skill, then start it with " +
+	"new_game with hosted: true unless the player asked to play here (in this session). A game this session plays (one it started without hosted, or took over) belongs to it: another " +
 	"session takes it over only with take_game, and only when the player asks. A hosted game (new_game with hosted) " +
 	"is played by Claude's seat on timewalk's server, in no session of the player's, so no event for it arrives " +
 	"here. timewalk events arrive here only for the game this session plays: one when it is Claude's move, one " +
