@@ -57,7 +57,7 @@ Want to improve a deck or a playbook? play.timewalk.gg/contribute says how.
 
 ## Playing from Claude Code or pi
 
-You can also play with Claude running in your own Claude Code (or pi) session, with a playbook for its deck. You still play on the board page in your browser, and notes and endings work as above.
+You can also ask Claude for a game from Claude Code (or pi). It starts a hosted game by default: the same game as the browser's Start game, with Claude playing its seat on the site on the Claude you connected, so your session stays free. Say "play it here" and Claude plays its seat in your own session instead, with a playbook for its deck. Either way you play on the board page in your browser, and notes and endings work as above.
 
 ### Install timewalk
 
@@ -108,17 +108,19 @@ Claude asks whether you want one game or a best of three, with sideboarding betw
 
 More seasons open as their playbooks are written. Signed in, you can read every season's decks and playbooks on [play.timewalk.gg](https://play.timewalk.gg/s). Claude gives you a board link, `play.timewalk.gg/g/<game id>`. Open it and sign in with the same account.
 
+The game is hosted unless you say otherwise: Claude plays it on the site, and the session that started it doesn't. To have Claude play in your session, say so: `Let's play timewalk here: I'll play The Rock, you play Oath of Druids.` If you haven't connected Claude ([3. Connect Claude](#3-connect-claude)), Claude says where to connect it and plays the game in your session.
+
 ### While you play
 
-You don't need to do anything in Claude Code while you play. Above Claude Code's prompt, a line shows whose move it is, the life totals, the turn and the board link.
+You don't need to do anything in Claude Code while you play. In a hosted game the session is free for anything else. In a game played here, a line above Claude Code's prompt shows whose move it is, the life totals, the turn and the board link.
 
-You can have one game at a time, and it belongs to the Claude session that started it. To play it from another session, ask that session to take the game over. A game you leave alone for six hours ends by itself and is saved.
+You can have one game at a time. A game played here belongs to the Claude session that started it: to play it from another session, ask that session to take the game over. A game you leave alone for six hours ends by itself and is saved.
 
-To give up, press **Concede** on the board. To stop without a winner, press **End without a winner** there, or ask Claude to end the game: it's saved as unfinished.
+To give up, press **Concede** on the board. To stop without a winner, press **End without a winner** there, or, in a game played here, ask Claude to end the game: it's saved as unfinished.
 
 ### Notes from the terminal
 
-You can also leave a note in Claude Code, in your own words:
+In a game played here, you can also leave a note in Claude Code, in your own words:
 
 ```
 /timewalk note Claude should have held Force of Will for my Living Death

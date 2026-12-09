@@ -1,7 +1,7 @@
 {
   "name": "timewalk",
   "displayName": "timewalk",
-  "description": "Play Magic against Claude on the hosted timewalk board: the timewalk channel carries the game's tools, and Claude's moves land only in the session playing the game.",
+  "description": "Play Magic against Claude on the hosted timewalk board. Asking Claude for a game starts a hosted game by default: Claude plays its seat on play.timewalk.gg and your session stays free. Say \"play it here\" to have this session play it: the timewalk channel carries the game's tools, and Claude's moves land only in the session playing the game.",
   "author": {
     "name": "Court Schuett"
   },

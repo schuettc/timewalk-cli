@@ -75,6 +75,9 @@ func TestPluginSkills(t *testing.T) {
 			"Reading the game", "no timewalk agents", "only in your hand-offs",
 			"`timewalk:plan`", "`timewalk-plan`", "Never call `my_deck` yourself", "Outs:", "Your hand stays private after the game too",
 			"not the plan agent (an older install)", "Never call `view_board`", "doesn't answer it: wait for the player's reply",
+			// A game is hosted by default; "play it here", or no Claude connected, plays it in the session.
+			"`hosted: true`", "play it here", "this session is free", "account dialog on play.timewalk.gg",
+			"Don't call `my_deck`, don't read `orchestrator.md`",
 		},
 		"contribute-playbook": {
 			"list_content()", "read_content(path)", "read_source(src)", "`archive/manifest/` or `.claude/skills/`",
@@ -128,6 +131,14 @@ func TestPluginSkills(t *testing.T) {
 	readJSON(t, ".claude-plugin/marketplace.json", &market)
 	if len(market.Plugins) != 1 || !strings.Contains(market.Plugins[0].Description, "contribute-playbook") || !strings.Contains(market.Plugins[0].Description, "contribute-snapshot") {
 		t.Errorf("marketplace description does not name the contributor skills: %+v", market.Plugins)
+	}
+	// Both descriptions say asking Claude for a game starts a hosted game by default.
+	var plugin struct{ Description string }
+	readJSON(t, "plugins/timewalk/.claude-plugin/plugin.json", &plugin)
+	for name, desc := range map[string]string{"plugin.json": plugin.Description, "marketplace.json": market.Plugins[0].Description} {
+		if !strings.Contains(desc, "starts a hosted game by default") || !strings.Contains(desc, "play it here") {
+			t.Errorf("%s description does not say games are hosted by default and \"play it here\" plays in the session: %q", name, desc)
+		}
 	}
 	readme, err := os.ReadFile("README.md")
 	if err != nil {

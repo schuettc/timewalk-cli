@@ -1,22 +1,28 @@
 ---
 name: playing-timewalk
 description: >-
-  Plays Claude's seat in a hosted timewalk game through the tools of the timewalk channel (new_game, my_deck, next_decision, choose). Use when the player asks for a game of timewalk or Magic against Claude, and on every "timewalk: your move" or "timewalk: game ... ended" prompt or channel event.
+  Starts a timewalk game against Claude through the tools of the timewalk channel (new_game, my_deck, next_decision, choose): a hosted game by default, where Claude plays its seat on timewalk's site and this session stays free, or, when the player says to play it here or has no Claude connected, plays Claude's seat in this session. Use when the player asks for a game of timewalk or Magic against Claude, and on every "timewalk: your move" or "timewalk: game ... ended" prompt or channel event.
 ---
 
 # Playing timewalk
 
-You play one seat of a Magic game; the player plays the other on the board page. The game's tools come from the timewalk channel (`timewalk channel`), which tells the game which session is calling. Claude Code gets the game's prompts from the timewalk plugin's mod (`timewalk watch`); pi gets the same text as a timewalk channel event. Treat both alike.
+The player plays one seat of a Magic game on the board page, and Claude the other: on timewalk's site in a hosted game (the default: see Starting a game), or in this session when the player asks to play it here. In a game this session plays, you play that seat. The game's tools come from the timewalk channel (`timewalk channel`), which tells the game which session is calling. Claude Code gets the game's prompts from the timewalk plugin's mod (`timewalk watch`); pi gets the same text as a timewalk channel event. Treat both alike.
 
 The game belongs to the session that started it: a "your move" prompt only ever reaches the session playing it. Another session's game calls are refused ("No live game in this session"): call the game's tools only for the game this session plays (one it started or took over), and take a game over with `take_game` only when the player asks you to. On `timewalk: game <id> moved to another session`, stop playing that game.
 
 ## Starting a game
 
+A game is hosted by default: Claude plays its seat on timewalk's site, on the player's connected Claude, and this session doesn't play it. Play in this session only when the player says so ("play it here", "here", "in this session"), or when the hosted game can't start.
+
 1. When the player hasn't said how long, ask "One game or best of three?" and wait for the answer. When they said (for example "best of three, I'll play The Rock"), don't ask.
-2. Call `new_game` with `best_of` set to 1 or 3. Pick from the decks its description lists, or use the one the player names.
-3. Give the player the board link `new_game` returns (play.timewalk.gg/g/<game id>), and say they play there.
-4. In a game without subagents, call `my_deck` once, to know your deck, and don't call it again in the game (a match's sideboarding is the one exception: see Between games). In a game with subagents, never call `my_deck`: the plan agent reads it (With subagents).
+2. Unless the player said to play it here, call `new_game` with `hosted: true` and `best_of` set to 1 or 3. Pick from the decks its description lists, or use the one the player names. The same holds for every form of `new_game`: a deal, carrying on a paused match (`match`) and a tournament's round (`tournament`).
+   - When it starts the game, its answer says Claude plays its seat on the site. Give the player the board link it returns (play.timewalk.gg/g/<game id>), say Claude plays on the site and this session is free for anything else, and stop. Don't call `my_deck`, don't read `orchestrator.md`, and play nothing of that game: no prompts for it come to this session, and the rest of this skill doesn't apply to it.
+   - When it says Claude isn't connected (or the connection was refused), it started nothing: tell the player in one line to connect Claude in the account dialog on play.timewalk.gg (press their email in the top bar) for hosted games, then start the game in this session as in step 3.
+3. To play in this session, call `new_game` as in step 2 without `hosted`. Give the player the board link `new_game` returns (play.timewalk.gg/g/<game id>), and say they play there.
+4. In a game this session plays without subagents, call `my_deck` once, to know your deck, and don't call it again in the game (a match's sideboarding is the one exception: see Between games). In a game with subagents, never call `my_deck`: the plan agent reads it (With subagents).
 5. Stop. Your turn ends here; the next prompt wakes you when it is your move.
+
+Everything below is for a game this session plays.
 
 ## With subagents
 
@@ -59,14 +65,14 @@ In a best of three, after `timewalk: game <id> ended.` for a game that doesn't e
 
 When `next_decision` asks you to play or draw (you lost the last game), choose as the playbook says, with your reason as for any choice (with subagents, hand it on as any decision). When it says nothing, play first.
 
-A match between games is paused, not ended, when the player starts another game. When they ask to carry it on, call `new_game` with `match` (`paused_matches` lists them), then sideboard as above.
+A match between games is paused, not ended, when the player starts another game. When they ask to carry it on, call `new_game` with `match` (`paused_matches` lists them), hosted unless they say to play it here, as Starting a game says; played here, sideboard as above.
 
 ## Tournaments
 
 A tournament is a run of best-of-three rounds with one deck of the player's, each opponent picked by their record.
 
 1. When the player asks for an FNM, a PTQ or a Survivor, call `start_tournament` with the format, the snapshot and their deck; when they give a seed code, call it with `code` alone. Tell them the code, the first opponent and why.
-2. When they ask for their next round, call `new_game` with `tournament` (`my_tournaments` lists their runs), and play it as any best of three.
+2. When they ask for their next round, call `new_game` with `tournament` (`my_tournaments` lists their runs), hosted unless they say to play it here, as Starting a game says. A round played here plays as any best of three.
 3. When a game's answers end with a tournament level line (Steady, Standard or Sharp), play that game as the line says: it decides whether you use subagents, over With subagents. Play every decision to win at every level; never make a mistake on purpose.
 4. When a match ends, tell the player the next round, or the run's result, as the answer says. When they ask to drop a run, call `drop_tournament`.
 
