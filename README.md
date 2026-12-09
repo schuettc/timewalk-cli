@@ -39,9 +39,9 @@ On macOS and Linux the installer, when run in a terminal, runs these two for you
 /plugin install timewalk@timewalk
 ```
 
-Then restart Claude Code and ask Claude for a game of timewalk. The game belongs to the session that starts it: only that session gets its moves, and another session takes it over only when you ask it to (it calls `take_game`).
+Then restart Claude Code and ask Claude for a game of timewalk. It starts a hosted game by default: Claude plays its seat on play.timewalk.gg on the Claude you connected there, gives you the board link, and the session stays free. With no Claude connected, it says where to connect it and plays the game in the session. Say "play it here" to have the session play Claude's seat: such a game belongs to the session that starts it, only that session gets its moves, and another session takes it over only when you ask it to (it calls `take_game`).
 
-While a game is live, a band above the prompt shows it: the snapshot and decks, whose move it is, the life totals, the turn, the notes and the board link, then the result once it ends. `timewalk watch` keeps it in `~/.timewalk/live/<session>.json`. `/timewalk note <text>` leaves a note on the game (see [Notes on a game](#notes-on-a-game)). The plugin's one hooks module is `hooks/band.js`, which loads the generated `hooks/register.js` unchanged; its words are in `hooks/band-view.js`, tested by `test/band-view.test.mjs`.
+While a game the session plays is live, a band above the prompt shows it: the snapshot and decks, whose move it is, the life totals, the turn, the notes and the board link, then the result once it ends. `timewalk watch` keeps it in `~/.timewalk/live/<session>.json`. `/timewalk note <text>` leaves a note on the game (see [Notes on a game](#notes-on-a-game)). The plugin's one hooks module is `hooks/band.js`, which loads the generated `hooks/register.js` unchanged; its words are in `hooks/band-view.js`, tested by `test/band-view.test.mjs`.
 
 ## Play Claude from pi
 
@@ -59,7 +59,7 @@ Set me up to play timewalk from pi. Do each step in order and tell me what you d
 7. Tell me to run /reload (or restart pi).
 ```
 
-Then ask pi for a game of timewalk. Every pi session runs the channel, and the game belongs to the session that starts it: only that session gets its moves, and another session takes it over only when you ask it to (it calls `take_game`).
+Then ask pi for a game of timewalk. As in Claude Code, it starts a hosted game by default, and "play it here" has the session play it. Every pi session runs the channel, and a game played here belongs to the session that starts it: only that session gets its moves, and another session takes it over only when you ask it to (it calls `take_game`).
 
 ## Contribute snapshots and playbooks
 

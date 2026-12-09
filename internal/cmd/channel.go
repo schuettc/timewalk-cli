@@ -35,11 +35,13 @@ import (
 // process, `timewalk watch` over ~/.timewalk/run/<session>.sock.
 
 const channelInstructions = "timewalk's game tools (new_game, next_decision, choose and the rest) are this " +
-	"channel's. A game belongs to the session that started it: another session takes it over only with take_game, " +
-	"and only when the player asks. timewalk events arrive here only for the game this session plays: one when it " +
-	"is Claude's move, one when the game ends, and one if the game moves to another session. On a move, call " +
-	"next_decision for the game the event names, then choose. On a game's end, tell the player. On a move to " +
-	"another session, stop playing that game."
+	"channel's. A game this session plays (one it started without hosted, or took over) belongs to it: another " +
+	"session takes it over only with take_game, and only when the player asks. A hosted game (new_game with hosted) " +
+	"is played by Claude's seat on timewalk's server, in no session of the player's, so no event for it arrives " +
+	"here. timewalk events arrive here only for the game this session plays: one when it is Claude's move, one " +
+	"when the game ends, and one if the game moves to another session. On a move, call next_decision for the " +
+	"game the event names, then choose. On a game's end, tell the player. On a move to another session, stop " +
+	"playing that game."
 
 // reportNotification is channels.tools' report to its servers; its activity
 // event says whether the pi session is working.
