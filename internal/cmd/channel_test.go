@@ -625,3 +625,19 @@ func TestSignalSocketTakesOverFromALiveChannel(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// TestChannelInstructionsNameHostedDefault pins what every session sees, skill
+// opened or not: read the skill before starting a game, and start it hosted
+// unless the player asked to play here.
+func TestChannelInstructionsNameHostedDefault(t *testing.T) {
+	for _, want := range []string{
+		"read the playing-timewalk skill",
+		"new_game with hosted: true",
+		"unless the player asked to play here",
+		"belongs to it: another session takes it over only with take_game",
+	} {
+		if !strings.Contains(channelInstructions, want) {
+			t.Errorf("channelInstructions lacks %q:\n%s", want, channelInstructions)
+		}
+	}
+}
