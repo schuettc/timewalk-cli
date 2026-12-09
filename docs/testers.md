@@ -29,7 +29,7 @@ Press **Seasons** and open a season. Its Play card is where you set the game up:
 - **You play** and **Claude plays**: pick the deck each of you plays.
 - **One game**, **Best of three** or **Tournament** (FNM, PTQ or Survivor): how much to play.
 
-Press **Start game**. The board opens, and Claude moves by itself when it is its turn.
+Press **Start game** (**Start tournament** for a tournament). The board opens, and Claude moves by itself when it is its turn.
 
 There are quicker ways in from the front door. **Play today's shuffle** starts the day's Daily Shuffle, and **Carry on** takes you back to a paused match or the next round of a tournament. A deal's page has **Play this shuffle**, and a tournament seed a friend shared can be played from **Start a tournament**.
 
@@ -43,7 +43,7 @@ The game plays close to that season's rules: mana burn is on, and mulligans are 
 
 To stop, press **Concede** on the board. It asks what you mean: **Concede · Claude wins** ends the game as Claude's win, **End without a winner** saves it as unfinished, and **Keep playing** goes back to the game.
 
-A game you leave alone for two hours ends by itself and is saved.
+A game you leave alone for six hours ends by itself and is saved.
 
 ## 6. Leave notes
 
@@ -112,7 +112,7 @@ More seasons open as their playbooks are written. Signed in, you can read every 
 
 You don't need to do anything in Claude Code while you play. Above Claude Code's prompt, a line shows whose move it is, the life totals, the turn and the board link.
 
-You can have one game at a time, and it belongs to the Claude session that started it. To play it from another session, ask that session to take the game over. A game you leave alone for two hours ends by itself and is saved.
+You can have one game at a time, and it belongs to the Claude session that started it. To play it from another session, ask that session to take the game over. A game you leave alone for six hours ends by itself and is saved.
 
 To give up, press **Concede** on the board. To stop without a winner, press **End without a winner** there, or ask Claude to end the game: it's saved as unfinished.
 
