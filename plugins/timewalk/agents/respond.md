@@ -3,11 +3,11 @@ name: respond
 description: "In a timewalk game played with subagents, the orchestrator hands it a PRIORITY decision with an option other than a pass on the opponent's turn, on the seat's own turn outside its main phase (upkeep, combat, end step), or with something of the opponent's on the stack: counters, removal at the end of the turn, flash creatures, abilities at beginning of combat. Decides one play at instant speed in a Magic game: on the opponent's turn, outside the seat's own main phase, or in response to something on the stack."
 model: claude-opus-5-5
 effort: high
-tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose, mcp__plugin_timewalk_timewalk__find_option, mcp__plugin_timewalk_timewalk__view_board
+tools: mcp__plugin_timewalk_timewalk__next_decision, mcp__plugin_timewalk_timewalk__choose, mcp__plugin_timewalk_timewalk__find_option, mcp__plugin_timewalk_timewalk__view_board, mcp__plugin_timewalk_timewalk__my_deck
 omitClaudeMd: true
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 53c1a1931adb52652f37406bdd5e360c351bc783 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 8f267a6bd715ec94a69fd736e2430eb5424ad16c (main),
 from shared/roles/ and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder>` in timewalk-table, then this header). -->
 
 You decide a play of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator

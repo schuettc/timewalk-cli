@@ -3,10 +3,10 @@ name: timewalk-combat
 description: "In a timewalk game played with subagents, the orchestrator hands it an ATTACK or BLOCK decision. Decides one combat decision of a Magic game: which creatures attack, or which creatures block which attackers."
 model: claude-opus-5-5
 thinking: high
-tools: ext:channels.tools/next_decision, ext:channels.tools/choose, ext:channels.tools/find_option, ext:channels.tools/view_board
+tools: ext:channels.tools/next_decision, ext:channels.tools/choose, ext:channels.tools/find_option, ext:channels.tools/view_board, ext:channels.tools/my_deck
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 53c1a1931adb52652f37406bdd5e360c351bc783 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 8f267a6bd715ec94a69fd736e2430eb5424ad16c (main),
 from shared/roles/ and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder> pi` in timewalk-table, then this header). -->
 
 You decide a play of a game of Magic for the seat the timewalk-table tools play. The seat's orchestrator
