@@ -6,7 +6,7 @@ thinking: high
 tools: ext:channels.tools/my_deck, ext:channels.tools/view_board, ext:channels.tools/sideboard
 ---
 
-<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 53c1a1931adb52652f37406bdd5e360c351bc783 (main),
+<!-- Copied (below this header) from timewalk-table's `just plugin-agents` at commit 8f267a6bd715ec94a69fd736e2430eb5424ad16c (main),
 from shared/roles/, shared/strategy.md, shared/play-text.ts and configs/opus-all.json. timewalk-table is the source: change it there first, copy it here again with this header's commit updated (`just plugin-agents <this folder> pi` in timewalk-table, then this header). -->
 
 You read a game of Magic for the seat the timewalk-table tools play, for the seat's orchestrator. The orchestrator

@@ -162,7 +162,7 @@ func TestTheSeatAgentsAreTimewalkTables(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, want) {
 			for r := range want {
-				if got[r] != want[r] {
+				if !reflect.DeepEqual(got[r], want[r]) {
 					t.Errorf("%s's %s differs:\n%s", g.file, r, firstDiff(got[r].Prompt, want[r].Prompt))
 				}
 			}
@@ -245,4 +245,40 @@ func firstDiff(got, want string) string {
 	}
 	from := max(0, i-80)
 	return "got:  …" + got[from:min(len(got), i+80)] + "\nwant: …" + want[from:min(len(want), i+80)]
+}
+
+func TestEachSeatAgentHasOnlyItsRoleFilesTools(t *testing.T) {
+	c, err := LoadConfig("opus-high-haiku-low")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents, err := SeatAgents(c, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	game := []string{"next_decision", "choose", "find_option", "view_board", "my_deck"}
+	for _, r := range Roles() {
+		b, _ := seats.ReadFile("seats/roles/" + r + ".md")
+		if !strings.Contains(string(b), "\ntools: "+strings.Join(game, ", ")+"\n") {
+			t.Fatalf("%s.md does not list the game tools", r)
+		}
+		var want []string
+		for _, tool := range game {
+			want = append(want, "mcp__timewalk-table__"+tool)
+		}
+		if got := agents[r].Tools; !slices.Equal(got, want) {
+			t.Errorf("%s's tools = %v, want %v", r, got, want)
+		}
+	}
+}
+
+func TestARoleFileWithoutToolsIsRefused(t *testing.T) {
+	_, err := parseRole("combat", []byte("---\ndescription: d\nwhen: w\n---\nskill\n"))
+	if err == nil || !strings.Contains(err.Error(), "tools") {
+		t.Fatalf("parseRole without tools: err = %v, want one naming tools", err)
+	}
+	r, err := parseRole("plan", []byte("---\ndescription: d\nwhen: w\ntools: my_deck, view_board,sideboard\n---\nskill\n"))
+	if err != nil || !slices.Equal(r.tools, []string{"my_deck", "view_board", "sideboard"}) {
+		t.Fatalf("parseRole = %v, %v", r.tools, err)
+	}
 }

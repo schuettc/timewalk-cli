@@ -213,9 +213,11 @@ func ParseConfig(file string, data []byte) (SeatConfig, error) {
 }
 
 // role is a role's file, seats/roles/<role>.md: front matter with its
-// description and when (the decisions the orchestrator hands it), then its skill.
+// description, when (the decisions the orchestrator hands it) and tools (the
+// game tools its subagent has), then its skill.
 type role struct {
 	description, when, skill string
+	tools                    []string
 }
 
 var frontMatter = regexp.MustCompile(`(?s)\A---\n(.*?)\n---\n(.*)\z`)
@@ -225,6 +227,12 @@ func roleFile(name string) (role, error) {
 	if err != nil {
 		return role{}, err
 	}
+	return parseRole(name, b)
+}
+
+// parseRole reads role name's file text, as timewalk-table's roleFile does:
+// description, when and tools (comma-separated) are each required.
+func parseRole(name string, b []byte) (role, error) {
 	m := frontMatter.FindStringSubmatch(string(b))
 	field := func(key string) string {
 		if m == nil {
@@ -238,8 +246,13 @@ func roleFile(name string) (role, error) {
 		return ""
 	}
 	r := role{description: field("description"), when: field("when")}
-	if m == nil || r.description == "" || r.when == "" {
-		return role{}, fmt.Errorf("shared/roles/%s.md needs description and when in its front matter", name)
+	for t := range strings.SplitSeq(field("tools"), ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			r.tools = append(r.tools, t)
+		}
+	}
+	if m == nil || r.description == "" || r.when == "" || len(r.tools) == 0 {
+		return role{}, fmt.Errorf("shared/roles/%s.md needs description, when and tools in its front matter", name)
 	}
 	r.skill = strings.TrimSpace(m[2])
 	return r, nil
@@ -435,10 +448,14 @@ type AgentDefinition struct {
 	Prompt      string `json:"prompt"`
 	Model       string `json:"model"`
 	Effort      string `json:"effort,omitempty"`
+	// Tools are the only tools the subagent has: its role file's, by their
+	// full names (mcp__timewalk-table__<tool>).
+	Tools []string `json:"tools,omitempty"`
 }
 
 // SeatAgents is an orchestrated seat's --agents: one subagent per role, its
-// skill and the deck's playbook (nil: none) in its prompt.
+// skill and the deck's playbook (nil: none) in its prompt, with only its role
+// file's tools.
 func SeatAgents(c SeatConfig, playbook *string) (map[string]AgentDefinition, error) {
 	out := map[string]AgentDefinition{}
 	for _, r := range Roles() {
@@ -447,7 +464,11 @@ func SeatAgents(c SeatConfig, playbook *string) (map[string]AgentDefinition, err
 			return nil, err
 		}
 		me := c.Roles[r]
-		out[r] = AgentDefinition{Description: f.description, Prompt: rolePrompt(f.skill, playbook, carriesPlay(r)), Model: me.Model, Effort: me.Effort}
+		tools := make([]string, len(f.tools))
+		for i, t := range f.tools {
+			tools[i] = "mcp__" + MCPServer + "__" + t
+		}
+		out[r] = AgentDefinition{Description: f.description, Prompt: rolePrompt(f.skill, playbook, carriesPlay(r)), Model: me.Model, Effort: me.Effort, Tools: tools}
 	}
 	return out, nil
 }

@@ -1,6 +1,7 @@
 ---
 description: Decides one combat decision of a Magic game: which creatures attack, or which creatures block which attackers.
 when: an ATTACK or BLOCK decision
+tools: next_decision, choose, find_option, view_board, my_deck
 ---
 You decide one combat decision: the attackers to declare, or the blockers to assign.
 

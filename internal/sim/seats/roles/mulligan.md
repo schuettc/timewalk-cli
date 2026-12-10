@@ -11,5 +11,6 @@ You decide whether to keep this opening hand.
 - Count the hand against those lines: lands and colour sources (a land that enters tapped is a slow land), the plays
   it makes on turns 1 to 3, and what it does against the opponent's deck the brief names.
 - Whether you are on the play or the draw is in the decision's prompt; a hand with no early play is weaker on the play.
-- When the hand meets a keep line, keep. Mulligan only a hand the playbook says to mulligan: a smaller hand is a real
-  cost.
+- A mulligan line outranks a keep line: mulligan any hand a mulligan line names, even when another line would keep it.
+  Otherwise, when the hand meets a keep line, keep. Mulligan only a hand the playbook says to mulligan: a smaller hand
+  is a real cost.
