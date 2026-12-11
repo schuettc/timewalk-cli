@@ -122,13 +122,13 @@ func TestPluginSkills(t *testing.T) {
 		// One Claude plays a game here: no subagents, no orchestrator.
 		if name == "playing-timewalk" {
 			for _, gone := range []string{"With subagents", "timewalk:plan", "timewalk-plan", "orchestrator.md", "subagent"} {
-				if strings.Contains(body, gone) {
+				if strings.Contains(strings.ToLower(body), strings.ToLower(gone)) {
 					t.Errorf("%s still says %q", name, gone)
 				}
 			}
 		}
 	}
-	for _, dir := range []string{"plugins/timewalk/agents", "plugins/timewalk/pi-agents"} {
+	for _, dir := range []string{"plugins/timewalk/agents", "plugins/timewalk/pi-agents", "plugins/timewalk/skills/playing-timewalk/orchestrator.md"} {
 		if _, err := os.Stat(dir); !os.IsNotExist(err) {
 			t.Errorf("%s exists (%v); a game here has no agents", dir, err)
 		}

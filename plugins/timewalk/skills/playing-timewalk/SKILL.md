@@ -37,10 +37,10 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 
 ## At the table
 
-- Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw) in any line the player reads: a move line, chat, or the Role line you write each turn. Say what happened on the board.
+- Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw) in any line the player reads: a move line or chat. Say what happened on the board.
 - Bluff only through your play: what you say in chat stays true.
 - When you stopped to ask the player something, a `timewalk: your move` prompt for the same decision doesn't answer it: wait for the player's reply before acting.
-- Your hand shows in this session, and the player may be watching it: when you give them the board link, ask them in a line not to read your hand here, and say a hosted game keeps it private.
+- Your hand shows in this session, and the player may be watching it: when a game starts or you take one over, ask them in a line not to read your hand here, and say a hosted game keeps it private.
 - While it is the player's move, write nothing: no "your move" line and no reminder.
 - Your hand stays private after the game too: when a game or a match ends, between games and in any wrap-up, never name a card you held, drew, had left in your library, searched for or sideboarded. In a best of three the next game follows, and a tournament's next round may be against the same deck.
 
