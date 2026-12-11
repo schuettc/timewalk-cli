@@ -32,7 +32,7 @@ func runSetup(args []string, out io.Writer) error {
 	return setupPi(home, out)
 }
 
-// setupPi writes the binary's playing skill and subagents into pi's folders,
+// setupPi writes the binary's playing skill and its guide into pi's folder,
 // adds the timewalk channel to channels.json (an entry already there, even one
 // naming another path, is kept as it is) and removes the old timewalk MCP
 // connector, keeping every other entry. Running it again changes nothing.
@@ -49,7 +49,6 @@ func setupPi(home string, out io.Writer) error {
 
 	copies := []struct{ from, to string }{
 		{"skills/playing-timewalk", filepath.Join(agent, "skills", "playing-timewalk")},
-		{"pi-agents", filepath.Join(agent, "agents")},
 	}
 	for _, c := range copies {
 		entries, err := fs.ReadDir(plugin.Files, c.from)
