@@ -45,9 +45,9 @@ func readJSONFile(t *testing.T, path string) map[string]any {
 }
 
 // The plugin folder is the one source: the binary carries exactly its
-// playing skill and pi subagents, byte for byte.
+// playing skill and its guide, byte for byte.
 func TestEmbeddedCopiesEqualThePluginFolder(t *testing.T) {
-	for _, dir := range []string{"skills/playing-timewalk", "pi-agents"} {
+	for _, dir := range []string{"skills/playing-timewalk"} {
 		disk, err := filepath.Glob(filepath.Join("..", "..", "plugins", "timewalk", dir, "*.md"))
 		if err != nil || len(disk) == 0 {
 			t.Fatalf("no files in plugins/timewalk/%s (%v)", dir, err)
@@ -76,7 +76,7 @@ func TestEmbeddedCopiesEqualThePluginFolder(t *testing.T) {
 	}
 }
 
-func TestSetupPiWritesTheSkillAgentsAndChannelKeepingOtherEntries(t *testing.T) {
+func TestSetupPiWritesTheSkillAndChannelKeepingOtherEntries(t *testing.T) {
 	home := tempHome(t)
 	channels := filepath.Join(home, ".pi", "agent", "channels.json")
 	writeFile(t, channels, `{"channelServers": {"muster": {"command": "muster", "args": ["channel"]}}, "other": 1}`)
@@ -89,23 +89,15 @@ func TestSetupPiWritesTheSkillAgentsAndChannelKeepingOtherEntries(t *testing.T) 
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 
-	for _, f := range []string{"skills/playing-timewalk/SKILL.md", "skills/playing-timewalk/orchestrator.md"} {
+	for _, f := range []string{"skills/playing-timewalk/SKILL.md", "skills/playing-timewalk/reading-the-game.md"} {
 		want, _ := fs.ReadFile(plugin.Files, f)
 		got, err := os.ReadFile(filepath.Join(home, ".pi", "agent", filepath.FromSlash(f)))
 		if err != nil || !bytes.Equal(got, want) {
 			t.Errorf("%s not written from the binary (%v)", f, err)
 		}
 	}
-	agents, _ := fs.ReadDir(plugin.Files, "pi-agents")
-	if len(agents) != 6 {
-		t.Errorf("embedded %d pi agents, want 6", len(agents))
-	}
-	for _, a := range agents {
-		want, _ := fs.ReadFile(plugin.Files, "pi-agents/"+a.Name())
-		got, err := os.ReadFile(filepath.Join(home, ".pi", "agent", "agents", a.Name()))
-		if err != nil || !bytes.Equal(got, want) {
-			t.Errorf("agent %s not written (%v)", a.Name(), err)
-		}
+	if agents, _ := os.ReadDir(filepath.Join(home, ".pi", "agent", "agents")); len(agents) != 0 {
+		t.Errorf("setup pi wrote %d files into ~/.pi/agent/agents, want none", len(agents))
 	}
 
 	c := readJSONFile(t, channels)
@@ -123,7 +115,7 @@ func TestSetupPiWritesTheSkillAgentsAndChannelKeepingOtherEntries(t *testing.T) 
 		t.Errorf("mcp.json servers = %v, want only keep", m)
 	}
 
-	for _, want := range []string{"SKILL.md", "timewalk-main.md", "channels.json", "mcp.json", "/reload"} {
+	for _, want := range []string{"SKILL.md", "reading-the-game.md", "channels.json", "mcp.json", "/reload"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}

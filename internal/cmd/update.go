@@ -35,7 +35,7 @@ var (
 
 // runUpdate replaces the running timewalk with the newest release of its
 // channel, then, when pi has the timewalk channel, runs the new binary's
-// `setup pi` so pi's skill and subagents come from the release just installed.
+// `setup pi` so pi's skill and its guide come from the release just installed.
 func runUpdate(args []string, out io.Writer) error {
 	opts := update.Options{Out: out}
 	for i := 0; i < len(args); i++ {

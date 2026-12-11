@@ -146,11 +146,10 @@ func Commands() []Command {
 		},
 		{
 			Name:    "setup",
-			Summary: "Install the playing skill and subagents for pi, and its timewalk channel",
+			Summary: "Install the playing skill for pi, and its timewalk channel",
 			Usage:   "timewalk setup pi",
-			Detail: "Writes the playing-timewalk skill and its orchestrator into\n" +
-				"~/.pi/agent/skills/playing-timewalk/ and the six timewalk subagents into\n" +
-				"~/.pi/agent/agents/, from the copies this binary carries; adds\n" +
+			Detail: "Writes the playing-timewalk skill and its guide into\n" +
+				"~/.pi/agent/skills/playing-timewalk/, from the copies this binary carries; adds\n" +
 				"\"timewalk\": {\"command\": \"timewalk\", \"args\": [\"channel\"]} under\n" +
 				"channelServers in ~/.pi/agent/channels.json, keeping every other entry; and\n" +
 				"removes an old \"timewalk\" mcpServers entry from ~/.config/mcp/mcp.json and\n" +
@@ -168,7 +167,7 @@ func Commands() []Command {
 				"swaps it in. --check only says whether an update is available. --channel\n" +
 				"switches channel and is remembered in ~/.timewalk/config.json; stable is\n" +
 				"the default. When ~/.pi/agent/channels.json has the timewalk channel, it\n" +
-				"then runs the new binary's `timewalk setup pi`, so pi's skill and subagents\n" +
+				"then runs the new binary's `timewalk setup pi`, so pi's skill and its guide\n" +
 				"match the release.",
 			Group: GroupMisc,
 			Run:   runUpdate,

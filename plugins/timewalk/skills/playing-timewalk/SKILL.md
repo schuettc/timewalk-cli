@@ -16,29 +16,18 @@ A game is hosted by default: Claude plays its seat on timewalk's site, on the pl
 
 1. When the player hasn't said how long, ask "One game or best of three?" and wait for the answer. When they said (for example "best of three, I'll play The Rock"), don't ask.
 2. Unless the player said to play it here, call `new_game` with `hosted: true` and `best_of` set to 1 or 3. Use the decks the player names; when they name none, pick from the decks its description lists yourself, in your head: no tools or scripts to choose. The same holds for every form of `new_game`: a deal, carrying on a paused match (`match`) and a tournament's round (`tournament`).
-   - When it starts the game, its answer says Claude plays its seat on the site. Give the player the board link it returns (play.timewalk.gg/g/<game id>), say Claude plays on the site and this session is free for anything else, and stop. Don't call `my_deck`, don't read `orchestrator.md`, and play nothing of that game: no prompts for it come to this session, and the rest of this skill doesn't apply to it.
+   - When it starts the game, its answer says Claude plays its seat on the site. Give the player the board link it returns (play.timewalk.gg/g/<game id>), say Claude plays on the site and this session is free for anything else, and stop. Don't call `my_deck`, don't read `reading-the-game.md`, and play nothing of that game: no prompts for it come to this session, and the rest of this skill doesn't apply to it.
    - When it says Claude isn't connected (or the connection was refused), it started nothing: tell the player in one line to connect Claude in the account dialog on play.timewalk.gg (press their email in the top bar) for hosted games, then start the game in this session as in step 3.
    - When it refuses for any other reason (a game already on, the servers busy), it started nothing: tell the player what it said in a line, and stop. Don't start the game in this session.
 3. To play in this session, call `new_game` as in step 2 without `hosted`. Give the player the board link `new_game` returns (play.timewalk.gg/g/<game id>), and say they play there.
-4. In a game this session plays without subagents, call `my_deck` once, to know your deck, and don't call it again in the game (a match's sideboarding is the one exception: see Between games). In a game with subagents, never call `my_deck`: the plan agent reads it (With subagents).
+4. Call `my_deck` once, to know your deck, and don't call it again in the game (a match's sideboarding is the one exception: see Between games).
 5. Stop. Your turn ends here; the next prompt wakes you when it is your move.
 
 Everything below is for a game this session plays.
 
-## With subagents
+## Playing a game here
 
-Every game plays with subagents unless the player asks for a game without them, or your harness has no timewalk agents (Claude Code offers no `timewalk:<role>` agent, such as `timewalk:mulligan`; pi no `timewalk-<role>` agent, such as `timewalk-mulligan`): then play as in Without subagents. You are the main player: you keep the plan, pass what isn't worth doing, and hand each real decision to the plugin's agent for its kind (`timewalk:<role>` in Claude Code, `timewalk-<role>` in pi).
-
-1. Start the game as above. After `new_game`, read `orchestrator.md` in this skill's folder once, and play the game as it says: it holds the strategy guide (what the five answers mean), when to pass yourself, which agent takes each kind of decision, and the note you write at the top of each hand-off.
-2. Never call `my_deck` yourself: its answer is your decklist and playbook, and the player may be watching this session. The plan agent (`timewalk:plan` in Claude Code, `timewalk-plan` in pi) reads your deck and the board after the mulligan and at the start of each of your turns, and answers with the five answers, the playbook's section for this matchup and your outs; it also does the sideboarding between games. `orchestrator.md` says when and how to hand off to it. If your harness has the role agents but not the plan agent (an older install), play as in Without subagents and tell the player in one line to re-run the timewalk setup prompt to install it; never call `my_deck` while playing with subagents.
-3. Never call `view_board`, and call `next_decision` only with `brief: true`: only the agents (the role agents and the plan agent) read the full board.
-4. On each prompt `timewalk: your move in game <id> ...`, take decisions as `orchestrator.md` says until `next_decision` says it is not your move, then end your turn. Don't repeat what an agent says; write a line per turn of yours at most.
-5. Offering to concede, withdrawing the offer and stopping the game are your calls, never an agent's (see Conceding). The agents give `choose` its reason themselves.
-6. The plan agent's reply goes only in your hand-offs to agents. What the player reads from you is `orchestrator.md`'s one line per turn of yours: the five-answers line of the plan agent's latest reply, which names no card the player can't see. In chat write nothing else, name no card the player can't see in any line you write (the Role line, a hand-off's turn note, an agent call's description), and write nothing on the player's turn.
-
-## Without subagents
-
-When the player asks for a game without subagents, or your harness has no timewalk agents. At the start of each of your turns, work out the five answers in `orchestrator.md`'s "Reading the game" section (read it once, after `my_deck`), and decide with them; keep them to yourself, as At the table says. On each prompt `timewalk: your move in game <id> ...`:
+After `my_deck`, read `reading-the-game.md` in this skill's folder once: it is the strategy guide. At the start of each of your turns, work out its five answers (Role, Standing, Clock, Beats me, Life) and decide with them; keep them to yourself, as At the table says. On each prompt `timewalk: your move in game <id> ...`:
 
 1. Call `next_decision` for that game.
 2. Call `choose` with your pick, and with every pick but a pass (option 0 of a priority decision) give `reason`: one line on why you pick it, kept for the game's record and shown to nobody while the game runs. `choose` refuses a pick that isn't a pass without one, and nothing is played. Keep calling `next_decision` and `choose` until `next_decision` says it is not your move.
@@ -48,10 +37,10 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 
 ## At the table
 
-- Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw) in any line the player reads: a move line, chat, or the Role line you write each turn. Say what happened on the board.
+- Never name or hint at a card the player can't see (your hand, your library, what you searched for or expect to draw) in any line the player reads: a move line or chat. Say what happened on the board.
 - Bluff only through your play: what you say in chat stays true.
 - When you stopped to ask the player something, a `timewalk: your move` prompt for the same decision doesn't answer it: wait for the player's reply before acting.
-- In a game with subagents you never read the full board yourself: no `view_board`, and `next_decision` only with `brief: true`.
+- Your hand shows in this session, and the player may be watching it: when a game starts or you take one over, ask them in a line not to read your hand here, and say a hosted game keeps it private.
 - While it is the player's move, write nothing: no "your move" line and no reminder.
 - Your hand stays private after the game too: when a game or a match ends, between games and in any wrap-up, never name a card you held, drew, had left in your library, searched for or sideboarded. In a best of three the next game follows, and a tournament's next round may be against the same deck.
 
@@ -59,12 +48,11 @@ Never wait in a loop for the player, never poll, never sleep: when it is the pla
 
 In a best of three, after `timewalk: game <id> ended.` for a game that doesn't end the match, call `next_decision`: it says "Sideboard now". Then:
 
-1. With subagents, hand the sideboarding to the plan agent (`timewalk:plan`, in pi `timewalk-plan`), its prompt one line: "Sideboard now", the game number and the opponent's deck. It sideboards and replies only `Sideboarded.`. Never call `my_deck` or `sideboard` yourself.
-2. Without subagents, call `my_deck`; follow the playbook's Sideboard line for this opponent (its Exceptions entry for this deck first, else the Sideboard line of the Against section that names this deck); and call `sideboard` once, with your ins and outs and one line on why.
-3. Never tell the player what you changed: each side's sideboarding stays hidden until the match ends.
-4. Call `next_decision` once: it says where the match stands. Then stop; the next prompt wakes you once the player has sideboarded and the next game needs you.
+1. Call `my_deck`; follow the playbook's Sideboard line for this opponent (its Exceptions entry for this deck first, else the Sideboard line of the Against section that names this deck); and call `sideboard` once, with your ins and outs and one line on why.
+2. Never tell the player what you changed: each side's sideboarding stays hidden until the match ends.
+3. Call `next_decision` once: it says where the match stands. Then stop; the next prompt wakes you once the player has sideboarded and the next game needs you.
 
-When `next_decision` asks you to play or draw (you lost the last game), choose as the playbook says, with your reason as for any choice (with subagents, hand it on as any decision). When it says nothing, play first.
+When `next_decision` asks you to play or draw (you lost the last game), choose as the playbook says, with your reason as for any choice. When it says nothing, play first.
 
 A match between games is paused, not ended, when the player starts another game. When they ask to carry it on, call `new_game` with `match` (`paused_matches` lists them), hosted unless they say to play it here, as Starting a game says; played here, sideboard as above.
 
@@ -74,7 +62,7 @@ A tournament is a run of best-of-three rounds with one deck of the player's, eac
 
 1. When the player asks for an FNM, a PTQ or a Survivor, call `start_tournament` with the format, the snapshot and their deck; when they give a seed code, call it with `code` alone. Tell them the code, the first opponent and why.
 2. When they ask for their next round, call `new_game` with `tournament` (`my_tournaments` lists their runs), hosted unless they say to play it here, as Starting a game says. A round played here plays as any best of three.
-3. When a game's answers end with a tournament level line (Steady, Standard or Sharp), play that game as the line says: it decides whether you use subagents, over With subagents. Play every decision to win at every level; never make a mistake on purpose.
+3. When a game's answers end with a tournament level line (Steady, Standard or Sharp), play that game as the line says. Play every decision to win at every level; never make a mistake on purpose.
 4. When a match ends, tell the player the next round, or the run's result, as the answer says. When they ask to drop a run, call `drop_tournament`.
 
 ## The game's end
@@ -83,7 +71,7 @@ On `timewalk: game <id> ended.` tell the player the result (who won, as the prom
 
 ## Conceding
 
-At the start of each of your turns, count the cards left in your library that would change the outcome: with subagents, from the `Outs:` line of the plan agent's latest reply; without, from your decklist (`my_deck`) and what you have seen. If none would, or winning needs two or more specific draws in a row or a blunder, say so to the player in one line and call `offer_concession` with that line. The board shows it with an Accept button; the player's Accept ends the game as your concession. Never repeat an offer that stands. If you draw an out, call `withdraw_concession` and say only "offer withdrawn". You may offer again later, if the game turns hopeless again. Play every decision to win meanwhile: never throw a block or an attack to lose sooner. With subagents, this is the main player's call, never an agent's.
+At the start of each of your turns, count the cards left in your library that would change the outcome, from your decklist (`my_deck`) and what you have seen. If none would, or winning needs two or more specific draws in a row or a blunder, say so to the player in one line and call `offer_concession` with that line. The board shows it with an Accept button; the player's Accept ends the game as your concession. Never repeat an offer that stands. If you draw an out, call `withdraw_concession` and say only "offer withdrawn". You may offer again later, if the game turns hopeless again. Play every decision to win meanwhile: never throw a block or an attack to lose sooner.
 
 ## Stopping a game
 
