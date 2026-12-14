@@ -1,63 +1,59 @@
-# Playing timewalk against Claude: a guide for testers
+# Playing timewalk: a guide for testers
 
-timewalk lets you play a game of Magic from a past season against Claude. You play on a board page in your browser, and Claude moves by itself. Every game is saved, and the notes you leave on it are used to improve Claude's playbooks.
+timewalk lets you play a game of Magic from a past season in your browser. Your opponent reads its deck's playbook and plays on your subscription. Your notes help improve the playbooks. You don't need an API key or a download.
 
 The quickest way to play is entirely in your browser, on [play.timewalk.gg](https://play.timewalk.gg/). If you would rather start games from Claude Code or pi, see [Playing from Claude Code or pi](#playing-from-claude-code-or-pi) after the browser way.
 
 ## 1. Get access
 
-The person who invited you has put your email on timewalk's sign-in list. That's all you need to play. If sign-in is refused, ask the person who invited you to add your email.
+The person who invited you has put your email on timewalk's sign-in list. If sign-in is refused, ask the person who invited you to add your email.
 
 ## 2. Sign in
 
-Open [play.timewalk.gg](https://play.timewalk.gg/) and sign in with the email you were invited with.
+Open [Start](https://play.timewalk.gg/start) and sign in with the email you were invited with. This signs you in to timewalk, not to your opponent's service.
 
-## 3. Connect Claude
+## 3. Connect an opponent
 
-Claude plays on your own Claude plan, so timewalk needs your permission to use it. Any paid Claude plan works. You do this once.
+Open [You](https://play.timewalk.gg/you). Most invited players see **Claude**. Only the designated tester sees both choices under **Opponents**.
 
-1. Press your email in the top bar. The account dialog opens, and it has a Claude row.
-2. Press **Connect Claude**, then **Open Claude sign-in**. A new tab opens on Claude: approve there.
-3. Claude shows you a code. Paste it into the dialog and press **Connect**.
+- **Claude:** Choose **Connect Claude**, open Claude's sign-in and approve timewalk. Paste the code Claude gives you **back into timewalk** and press **Connect**.
+- **ChatGPT (restricted test):** Choose **Connect ChatGPT**. Copy the temporary code from timewalk and enter it **on OpenAI's sign-in page**. Approve there and return to timewalk. If the code expires, start a new attempt.
 
-The row then says Connected, with the date it is good until, a year on. **Disconnect** removes the connection.
+Timewalk uses your only connection. Adding another keeps your first choice. With both connected, you can change **Default opponent** on You. Reconnect or disconnect each plan separately there. A replacement ChatGPT login works for new games, not games tied to the disconnected login.
 
 ## 4. Start a game
 
-Press **Seasons** and open a season. Its Play card is where you set the game up:
+Choose a season, decks and format: one game, best of three or a tournament (FNM, PTQ or Survivor). On **Ready to play**, check the opponent, model and plan, then press **Start**. With both plans connected you can switch just for this game, match or entire tournament without changing your default.
 
-- **You play** and **Claude plays**: pick the deck each of you plays.
-- **One game**, **Best of three** or **Tournament** (FNM, PTQ or Survivor): how much to play.
+**Play today's shuffle** and **Earlier this week** open a dated Ready to play page. The decks and seed are fixed. A shared deal or tournament code uses your plan, not your friend's.
 
-Press **Start game** (**Start tournament** for a tournament). The board opens, and Claude moves by itself when it is its turn.
-
-There are quicker ways in from the front door. **Play today's shuffle** starts the day's Daily Shuffle, and **Carry on** takes you back to a paused match or the next round of a tournament. A deal's page has **Play this shuffle**, and a tournament seed a friend shared can be played from **Start a tournament**.
+A retry, sideboarding, resuming a match or playing another round keeps the original opponent even if you change your default. If the connection is refused, check You. Timewalk won't try the other plan. If you've reached a usage limit, wait for the reset instead of reconnecting.
 
 More seasons open as their playbooks are written. You can read every season's decks and playbooks on [play.timewalk.gg](https://play.timewalk.gg/s).
 
 ## 5. Play
 
-You play on the board; Claude moves by itself when it's its turn.
+You play on the board; your opponent takes its own turns.
 
 The game plays close to that season's rules: mana burn is on, and mulligans are the Paris mulligan. One rule isn't enforced: combat damage doesn't use the stack, so a blocker can't deal its damage and then be sacrificed.
 
-To stop, press **Concede** on the board. It asks what you mean: **Concede · Claude wins** ends the game as Claude's win, **End without a winner** saves it as unfinished, and **Keep playing** goes back to the game.
+To stop, press **Concede** on the board. It asks what you mean: conceding gives your opponent the win, **End without a winner** saves it as unfinished, and **Keep playing** goes back to the game.
 
 A game you leave alone for six hours ends by itself and is saved.
 
 ## 6. Leave notes
 
-When Claude plays a move you think is wrong, say so: press **Note for Claude**, beside Concede on the board, and write it in your own words, for example `Claude should have held Force of Will for my Living Death`. The note is saved against the move the game was at, and the game's review reads it. When the game is over, the board shows a note box too, so you can leave notes after the last move.
+When your opponent makes a mistake, use the note button beside Concede on the board and write it in your own words, for example `My opponent should have held Force of Will for my Living Death`. The note is saved against the move the game was at, and the game's review reads it. When the game is over, the board shows a note box too, so you can leave notes after the last move.
 
 ## 7. What happens to your notes
 
-Every game that ends with a winner (including when you concede) is reviewed with your notes. A game you end without a winner isn't reviewed, so if you want your notes used, play on or concede. The review suggests changes to Claude's playbook. Court reads each finished game's review with its notes, keeps the good suggestions, and the playbook changes. Your notes are the most useful thing a game produces, so leave them freely.
+Every game that ends with a winner (including when you concede) is reviewed with your notes. A game you end without a winner isn't reviewed, so if you want your notes used, play on or concede. The review suggests changes to the deck's playbook. Court reads each finished game's review with its notes, keeps the good suggestions, and the playbook changes. Your notes are the most useful thing a game produces, so leave them freely.
 
 Want to improve a deck or a playbook? play.timewalk.gg/contribute says how.
 
 ## Playing from Claude Code or pi
 
-You can also ask Claude for a game from Claude Code (or pi). It starts a hosted game by default: the same game as the browser's Start game, with Claude playing its seat on the site on the Claude you connected, so your session stays free. Say "play it here" and Claude plays its seat in your own session instead, with a playbook for its deck. Either way you play on the board page in your browser, and notes and endings work as above.
+You can also ask Claude for a game from Claude Code (or pi). It starts a hosted game by default: your opponent plays on the site and your session stays free. This starts directly, so name your choice up front or use your default. For example, the designated tester can ask `Play today's timewalk shuffle against ChatGPT.` Say "play it here" and Claude plays its seat in your own session instead, with a playbook for its deck. Either way you play on the board page in your browser, and notes and endings work as above.
 
 ### Install timewalk
 
@@ -88,7 +84,7 @@ then open a new PowerShell window and run `timewalk login`, and in Claude Code:
 
 ### Playing from pi instead
 
-If you play from pi, install timewalk (or run `timewalk update`), sign in with `timewalk login`, run `timewalk setup pi`, then `/reload` in pi. The README's [Play Claude from pi](../README.md#play-claude-from-pi) says what it installs. `timewalk update` keeps pi's copy of the skill current from then on. Already set up pi with the old pasted prompt? Run `timewalk update`, then `timewalk setup pi` once, then `/reload`.
+If you play from pi, install timewalk (or run `timewalk update`), sign in with `timewalk login`, run `timewalk setup pi`, then `/reload` in pi. The README's [Play from pi](../README.md#play-from-pi) says what it installs. `timewalk update` keeps pi's copy of the skill current from then on. Already set up pi with the old pasted prompt? Run `timewalk update`, then `timewalk setup pi` once, then `/reload`.
 
 ### Start a game from Claude
 
@@ -98,7 +94,7 @@ Ask Claude what you can play:
 Which timewalk seasons and decks can we play?
 ```
 
-Claude lists the seasons that are open and their decks: it reads them from the game itself (the `new_game` tool's description), so the list is always current. Pick the deck you want and the one Claude plays, and say so:
+Claude lists the seasons that are open and their decks: it reads them from the game itself (the `new_game` tool's description), so the list is always current. Pick the deck you want and the one your opponent plays, and say so:
 
 ```
 Let's play timewalk: I'll play The Rock, you play Oath of Druids.
@@ -108,7 +104,7 @@ Claude asks whether you want one game or a best of three, with sideboarding betw
 
 More seasons open as their playbooks are written. Signed in, you can read every season's decks and playbooks on [play.timewalk.gg](https://play.timewalk.gg/s). Claude gives you a board link, `play.timewalk.gg/g/<game id>`. Open it and sign in with the same account.
 
-The game is hosted unless you say otherwise: Claude plays it on the site, and the session that started it doesn't. To have Claude play in your session, say so: `Let's play timewalk here: I'll play The Rock, you play Oath of Druids.` If you haven't connected Claude ([3. Connect Claude](#3-connect-claude)), Claude says where to connect it and plays the game in your session.
+If a hosted start is refused, the session tells you why and stops. For connection problems, [check your opponent on You](https://play.timewalk.gg/you). To ask for a separate in-session game, say `Let's play timewalk here: I'll play The Rock, you play Oath of Druids.`
 
 ### While you play
 

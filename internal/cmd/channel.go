@@ -36,9 +36,12 @@ import (
 
 const channelInstructions = "timewalk's game tools (new_game, next_decision, choose and the rest) are this " +
 	"channel's. When the player asks for a game, first read the playing-timewalk skill, then start it with " +
-	"new_game with hosted: true unless the player asked to play here (in this session). A game this session plays (one it started without hosted, or took over) belongs to it: another " +
+	"new_game with hosted: true unless the player asked to play here (in this session). For local play and by default omit provider. " +
+	"Only for an explicit choice, pass claude or openai (ChatGPT, designated tester only) as provider on a new " +
+	"hosted game, shuffle, best of three or hosted run creation (start_tournament), never on a resume or round. Show the reason and " +
+	"stop on refusal; never switch plans or retry here. A game this session plays (one it started without hosted, or took over) belongs to it: another " +
 	"session takes it over only with take_game, and only when the player asks. A hosted game (new_game with hosted) " +
-	"is played by Claude's seat on timewalk's server, in no session of the player's, so no event for it arrives " +
+	"is played by the selected opponent on timewalk's server, in no session of the player's, so no event for it arrives " +
 	"here. timewalk events arrive here only for the game this session plays: one when it is Claude's move, one " +
 	"when the game ends, and one if the game moves to another session. On a move, call next_decision for the " +
 	"game the event names, then choose. On a game's end, tell the player. On a move to another session, stop " +

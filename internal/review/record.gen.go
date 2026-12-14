@@ -9,6 +9,12 @@ type Decision struct {
 	// When the seat answered (ISO 8601, UTC); absent in records made before it.
 	AnsweredAt *string `json:"answeredAt,omitempty,omitzero"`
 
+	// False for a priority the server passed for the seat without asking it, recorded
+	// only while the stack held something so the view shows it: its one option is
+	// Pass priority, picked, with no reasoning. Absent on every asked decision
+	// (absent means true), and in records made before it.
+	Asked *bool `json:"asked,omitempty,omitzero"`
+
 	// When the seat was asked (ISO 8601, UTC); absent in records made before it.
 	AskedAt *string `json:"askedAt,omitempty,omitzero"`
 
@@ -118,6 +124,16 @@ const EraMulliganVancouver EraMulligan = "Vancouver"
 // game ends or is ended; the match runner then adds each Claude seat's transcript
 // and usage, and the reviewing model.
 type GameRecord struct {
+	// The art the game showed, by seat: each card in the seat's decklist (main and
+	// sideboard) with the image its owner's art choice gave it. Absent in records
+	// made before it, which replay in timewalk's default art.
+	Art *GameRecordArt `json:"art,omitempty,omitzero"`
+
+	// A dealt game: its seed given outright (a shared deal, a friend's seed) or a
+	// Daily Shuffle's deal, added by the timewalk API when it stores the record;
+	// absent on any other game and in records made before it.
+	Dealt *bool `json:"dealt,omitempty,omitzero"`
+
 	// Every decision a remote seat answered, in the order answered. Forge's AI asks
 	// none: its moves are in the log.
 	Decisions []Decision `json:"decisions"`
@@ -167,6 +183,11 @@ type GameRecord struct {
 	// The timewalk snapshot, e.g. extended-oath-trix.
 	Snapshot string `json:"snapshot"`
 
+	// A hand-built puzzle's stack (timewalk's deals/stacks/<name>.json), whose listed
+	// cards were dealt on top of each library with no mulligans; absent on a seeded
+	// game.
+	Stack *string `json:"stack,omitempty,omitzero"`
+
 	// When the game started (ISO 8601, UTC).
 	StartedAt string `json:"startedAt"`
 
@@ -184,6 +205,17 @@ type GameRecord struct {
 	Winner GameRecordWinner `json:"winner"`
 }
 
+// The art the game showed, by seat: each card in the seat's decklist (main and
+// sideboard) with the image its owner's art choice gave it. Absent in records made
+// before it, which replay in timewalk's default art.
+type GameRecordArt struct {
+	// A1 corresponds to the JSON schema field "1".
+	A1 SeatArt `json:"1"`
+
+	// A2 corresponds to the JSON schema field "2".
+	A2 SeatArt `json:"2"`
+}
+
 // The model that wrote review.md (the match runner); null when there is no review.
 type GameRecordReviewModel *string
 
@@ -193,6 +225,67 @@ type GameRecordTimewalkCommit *string
 
 // The winning seat's player name; null for a draw or an unfinished game.
 type GameRecordWinner *string
+
+// A Jev seat's moves and Jev's calls (a seat whose configuration is "seat": "jev":
+// Claude plans, Jev moves); absent for any other seat. The Usage around it is
+// Claude's planning session's.
+type JevUsage struct {
+	// Calls to Jev: every attempt, failed ones and retries (a 429, a 5xx, a timeout)
+	// among them.
+	JevCalls int `json:"jevCalls"`
+
+	// Calls to Jev that failed.
+	JevFailures int `json:"jevFailures"`
+
+	// Jev's median latency per call, failed calls among them, in milliseconds; null
+	// with no call.
+	JevMedianMs JevUsageJevMedianMs `json:"jevMedianMs"`
+
+	// Jev's slowest call, in milliseconds; null with no call.
+	JevSlowestMs JevUsageJevSlowestMs `json:"jevSlowestMs"`
+
+	// Decisions Claude answered itself: a mulligan, Jev unsure or off the plan, a
+	// list too long for Jev, Jev failing, an answer the game refused.
+	MovesByClaude int `json:"movesByClaude"`
+
+	// Claude's moves by why it was asked (mulligan, unsure, off plan, too long for
+	// Jev, jev failed, refused).
+	MovesByClaudeWhy JevUsageMovesByClaudeWhy `json:"movesByClaudeWhy"`
+
+	// Decisions answered with Jev's pick.
+	MovesByJev int `json:"movesByJev"`
+
+	// Decisions answered by the plan's next action, with neither asked: the one
+	// option offered that is the action's option.
+	MovesByPlan int `json:"movesByPlan"`
+
+	// Decisions with one option left, answered with it by neither.
+	MovesForced int `json:"movesForced"`
+
+	// Plans Claude wrote.
+	Plans int `json:"plans"`
+
+	// Plans by what called for them (start, plan done, opponent spell, attacker, long
+	// list with no shortlist, turn ended, life); a plan called for by two counts
+	// under each.
+	PlansByTrigger JevUsagePlansByTrigger `json:"plansByTrigger"`
+}
+
+// Jev's median latency per call, failed calls among them, in milliseconds; null
+// with no call.
+type JevUsageJevMedianMs *float64
+
+// Jev's slowest call, in milliseconds; null with no call.
+type JevUsageJevSlowestMs *float64
+
+// Claude's moves by why it was asked (mulligan, unsure, off plan, too long for
+// Jev, jev failed, refused).
+type JevUsageMovesByClaudeWhy map[string]int
+
+// Plans by what called for them (start, plan done, opponent spell, attacker, long
+// list with no shortlist, turn ended, life); a plan called for by two counts under
+// each.
+type JevUsagePlansByTrigger map[string]int
 
 type LogEntry struct {
 	// Message corresponds to the JSON schema field "message".
@@ -233,6 +326,21 @@ type Option struct {
 	// Card corresponds to the JSON schema field "card".
 	Card interface{} `json:"card"`
 
+	// The colour a pay-mana option spends from the seat's mana pool; null on every
+	// other option; absent in records made before it.
+	FromPool interface{} `json:"fromPool,omitempty,omitzero"`
+
+	// True for an ability offered at priority that would do nothing now (it only
+	// untaps its own source, already untapped); absent in records made before it.
+	Idle *bool `json:"idle,omitempty,omitzero"`
+
+	// On the priority options Back to start of phase and Back to start of turn,
+	// offered after Undo to a person's seat: where it goes back to (to), where it
+	// lands (lands), how many of the seat's actions it takes back (actions), and why
+	// it can't, null when it can (cannot). Null on every other option; absent in
+	// records made before it.
+	Jump interface{} `json:"jump,omitempty,omitzero"`
+
 	// Label corresponds to the JSON schema field "label".
 	Label string `json:"label"`
 
@@ -241,6 +349,10 @@ type Option struct {
 
 	// Number corresponds to the JSON schema field "number".
 	Number int `json:"number"`
+
+	// True for the priority option that takes back the seat's last action (Undo:
+	// ...); absent in records made before it.
+	Undo *bool `json:"undo,omitempty,omitzero"`
 }
 
 type Playbook struct {
@@ -254,7 +366,8 @@ type Playbook struct {
 type Seat struct {
 	// The name of the configuration the seat's Claude played with (just match
 	// --config1/--config2, else fable-all for a seat given neither --config nor
-	// --model); absent when it played a single seat on a --model.
+	// --model; a Jev seat's names its jev configuration); absent when it played a
+	// single seat on a --model.
 	Config *string `json:"config,omitempty,omitzero"`
 
 	// The deck's slug in the snapshot.
@@ -284,6 +397,10 @@ type Seat struct {
 	Usage *Usage `json:"usage,omitempty,omitzero"`
 }
 
+// A seat's art: card name to its image on cards.scryfall.io; a card with no image
+// chosen is left out.
+type SeatArt map[string]string
+
 type SeatSeat int
 
 type Unfinished struct {
@@ -303,8 +420,11 @@ type UnfinishedError *string
 // The seat whose player stopped, when one did.
 type UnfinishedSeat *int
 
-// What a headless Claude seat used, from its transcript's result line; fields are
-// null when the transcript has none.
+// What a headless Claude seat used, from its transcript's result line (a hosted
+// seat's: its turns' result lines summed, as its runner last reported them);
+// fields are null when the transcript has none. Token counts are the sum over
+// byModel, so a seat's subagents count (records made before 2026-12-09 hold the
+// main conversation's alone).
 type Usage struct {
 	// The same split by model, from the result line's modelUsage (an orchestrated
 	// seat's roles each run on their own model); absent in records made before it.
@@ -324,6 +444,9 @@ type Usage struct {
 
 	// InputTokens corresponds to the JSON schema field "inputTokens".
 	InputTokens UsageInputTokens `json:"inputTokens"`
+
+	// Jev corresponds to the JSON schema field "jev".
+	Jev *JevUsage `json:"jev,omitempty,omitzero"`
 
 	// NumTurns corresponds to the JSON schema field "numTurns".
 	NumTurns UsageNumTurns `json:"numTurns"`

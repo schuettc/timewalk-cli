@@ -66,9 +66,33 @@
     },
     "turns": { "type": "integer", "minimum": 0, "description": "The turn the game ended on." },
     "reviewModel": { "type": ["string", "null"], "description": "The model that wrote review.md (the match runner); null when there is no review." },
-    "match": { "$ref": "#/$defs/Match" }
+    "match": { "$ref": "#/$defs/Match" },
+    "dealt": {
+      "type": "boolean",
+      "description": "A dealt game: its seed given outright (a shared deal, a friend's seed) or a Daily Shuffle's deal, added by the timewalk API when it stores the record; absent on any other game and in records made before it."
+    },
+    "stack": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "A hand-built puzzle's stack (timewalk's deals/stacks/<name>.json), whose listed cards were dealt on top of each library with no mulligans; absent on a seeded game."
+    },
+    "art": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["1", "2"],
+      "description": "The art the game showed, by seat: each card in the seat's decklist (main and sideboard) with the image its owner's art choice gave it. Absent in records made before it, which replay in timewalk's default art.",
+      "properties": {
+        "1": { "$ref": "#/$defs/SeatArt" },
+        "2": { "$ref": "#/$defs/SeatArt" }
+      }
+    }
   },
   "$defs": {
+    "SeatArt": {
+      "type": "object",
+      "description": "A seat's art: card name to its image on cards.scryfall.io; a card with no image chosen is left out.",
+      "additionalProperties": { "type": "string", "pattern": "^https://cards\\.scryfall\\.io/" }
+    },
     "Match": {
       "type": "object",
       "additionalProperties": false,
@@ -120,7 +144,7 @@
           "description": "The deck's playbook.md as given; null when it has none."
         },
         "transcript": { "type": "string", "description": "The file in the game's folder that holds this seat's Claude transcript (the match runner)." },
-        "config": { "type": "string", "description": "The name of the configuration the seat's Claude played with (just match --config1/--config2, else fable-all for a seat given neither --config nor --model); absent when it played a single seat on a --model." },
+        "config": { "type": "string", "description": "The name of the configuration the seat's Claude played with (just match --config1/--config2, else fable-all for a seat given neither --config nor --model; a Jev seat's names its jev configuration); absent when it played a single seat on a --model." },
         "usage": { "$ref": "#/$defs/Usage" }
       }
     },
@@ -136,7 +160,7 @@
     "Usage": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What a headless Claude seat used, from its transcript's result line; fields are null when the transcript has none.",
+      "description": "What a headless Claude seat used, from its transcript's result line (a hosted seat's: its turns' result lines summed, as its runner last reported them); fields are null when the transcript has none. Token counts are the sum over byModel, so a seat's subagents count (records made before 2026-12-09 hold the main conversation's alone).",
       "required": ["costUsd", "durationMs", "numTurns", "inputTokens", "outputTokens", "cacheReadTokens", "cacheCreationTokens"],
       "properties": {
         "costUsd": { "type": ["number", "null"] },
@@ -150,7 +174,35 @@
           "type": "object",
           "description": "The same split by model, from the result line's modelUsage (an orchestrated seat's roles each run on their own model); absent in records made before it.",
           "additionalProperties": { "$ref": "#/$defs/ModelUsage" }
-        }
+        },
+        "jev": { "$ref": "#/$defs/JevUsage" }
+      }
+    },
+    "JevUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A Jev seat's moves and Jev's calls (a seat whose configuration is \"seat\": \"jev\": Claude plans, Jev moves); absent for any other seat. The Usage around it is Claude's planning session's.",
+      "required": ["movesByJev", "movesByPlan", "movesByClaude", "movesForced", "plans", "plansByTrigger", "movesByClaudeWhy", "jevCalls", "jevFailures", "jevMedianMs", "jevSlowestMs"],
+      "properties": {
+        "movesByJev": { "type": "integer", "description": "Decisions answered with Jev's pick." },
+        "movesByPlan": { "type": "integer", "description": "Decisions answered by the plan's next action, with neither asked: the one option offered that is the action's option." },
+        "movesByClaude": { "type": "integer", "description": "Decisions Claude answered itself: a mulligan, Jev unsure or off the plan, a list too long for Jev, Jev failing, an answer the game refused." },
+        "movesForced": { "type": "integer", "description": "Decisions with one option left, answered with it by neither." },
+        "plans": { "type": "integer", "description": "Plans Claude wrote." },
+        "plansByTrigger": {
+          "type": "object",
+          "description": "Plans by what called for them (start, plan done, opponent spell, attacker, long list with no shortlist, turn ended, life); a plan called for by two counts under each.",
+          "additionalProperties": { "type": "integer" }
+        },
+        "movesByClaudeWhy": {
+          "type": "object",
+          "description": "Claude's moves by why it was asked (mulligan, unsure, off plan, too long for Jev, jev failed, refused).",
+          "additionalProperties": { "type": "integer" }
+        },
+        "jevCalls": { "type": "integer", "description": "Calls to Jev: every attempt, failed ones and retries (a 429, a 5xx, a timeout) among them." },
+        "jevFailures": { "type": "integer", "description": "Calls to Jev that failed." },
+        "jevMedianMs": { "type": ["number", "null"], "description": "Jev's median latency per call, failed calls among them, in milliseconds; null with no call." },
+        "jevSlowestMs": { "type": ["number", "null"], "description": "Jev's slowest call, in milliseconds; null with no call." }
       }
     },
     "ModelUsage": {
@@ -193,6 +245,10 @@
         "reasoning": {
           "type": ["string", "null"],
           "description": "The seat's one-line reason for its pick, given with choose (its reason) and stored by the game server, never shown in a view while the game runs; null when none was given (a pass, the board's seat). Records made before it may hold text a match runner scraped from the transcript, or lack it."
+        },
+        "asked": {
+          "type": "boolean",
+          "description": "False for a priority the server passed for the seat without asking it, recorded only while the stack held something so the view shows it: its one option is Pass priority, picked, with no reasoning. Absent on every asked decision (absent means true), and in records made before it."
         }
       }
     },
@@ -210,11 +266,41 @@
               "type": "object",
               "additionalProperties": false,
               "required": ["id", "name"],
-              "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+              "properties": {
+                "id": { "type": "integer" },
+                "name": { "type": "string" },
+                "art": {
+                  "type": ["string", "null"],
+                  "description": "The name the card's art is filed under in the snapshot's art-options.json when it isn't its name: a token's key (Wurm (deathtouch)); null for every other card. Records from before it have none."
+                }
+              }
             }
           ]
         },
-        "mana": { "type": "boolean", "description": "True for a mana ability offered at priority; absent in records made before it." }
+        "mana": { "type": "boolean", "description": "True for a mana ability offered at priority; absent in records made before it." },
+        "idle": { "type": "boolean", "description": "True for an ability offered at priority that would do nothing now (it only untaps its own source, already untapped); absent in records made before it." },
+        "fromPool": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "enum": ["W", "U", "B", "R", "G", "C"] }],
+          "description": "The colour a pay-mana option spends from the seat's mana pool; null on every other option; absent in records made before it."
+        },
+        "undo": { "type": "boolean", "description": "True for the priority option that takes back the seat's last action (Undo: ...); absent in records made before it." },
+        "jump": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["to", "lands", "actions", "cannot"],
+              "properties": {
+                "to": { "type": "string", "enum": ["phase", "turn"] },
+                "lands": { "type": "string" },
+                "actions": { "type": "integer" },
+                "cannot": { "oneOf": [{ "type": "null" }, { "type": "string" }] }
+              }
+            }
+          ],
+          "description": "On the priority options Back to start of phase and Back to start of turn, offered after Undo to a person's seat: where it goes back to (to), where it lands (lands), how many of the seat's actions it takes back (actions), and why it can't, null when it can (cannot). Null on every other option; absent in records made before it."
+        }
       }
     },
     "LogEntry": {

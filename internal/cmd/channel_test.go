@@ -152,15 +152,19 @@ type gameAPI struct {
 	noKeep bool
 }
 
-func newGameAPI(t *testing.T) *gameAPI {
+func newGameAPI(t *testing.T, extraEchoTools ...string) *gameAPI {
 	t.Helper()
 	g := &gameAPI{lists: make(chan struct{}, 16), asked: make(chan string, 16)}
 	server := func() *mcp.Server {
 		s := mcp.NewServer(&mcp.Implementation{Name: "timewalk", Version: "test"}, nil)
-		mcp.AddTool(s, &mcp.Tool{Name: "next_decision", Description: "Your next decision."}, func(ctx context.Context, req *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
+		echo := func(ctx context.Context, req *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
 			text, _ := json.Marshal(map[string]any{"session": req.Extra.Header.Get("Timewalk-Session"), "args": args})
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}, nil, nil
-		})
+		}
+		mcp.AddTool(s, &mcp.Tool{Name: "next_decision", Description: "Your next decision."}, echo)
+		for _, name := range extraEchoTools {
+			mcp.AddTool(s, &mcp.Tool{Name: name}, echo)
+		}
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		if !g.noKeep {
@@ -634,10 +638,32 @@ func TestChannelInstructionsNameHostedDefault(t *testing.T) {
 		"read the playing-timewalk skill",
 		"new_game with hosted: true",
 		"unless the player asked to play here",
+		"omit provider",
+		"never on a resume or round",
+		"stop on refusal",
 		"belongs to it: another session takes it over only with take_game",
 	} {
 		if !strings.Contains(channelInstructions, want) {
 			t.Errorf("channelInstructions lacks %q:\n%s", want, channelInstructions)
+		}
+	}
+}
+
+func TestChannelPreservesHostedOpponentChoices(t *testing.T) {
+	newGameAPI(t, "new_game", "start_tournament")
+	h := startSession(t, session.Session{ID: "cc-1", Claude: true})
+	h.initialize(t)
+	for i, tc := range []struct{ tool, args string }{
+		{"new_game", `{"deal":"today","hosted":true}`},
+		{"new_game", `{"deal":"today","hosted":true,"provider":"openai"}`},
+		{"start_tournament", `{"code":"K7QF2M9X","provider":"claude"}`},
+		{"new_game", `{"hosted":true,"tournament":"run-1"}`},
+	} {
+		res := h.call(t, i+2, `{"name":"`+tc.tool+`","arguments":`+tc.args+`}`)
+		content, _ := res["content"].([]any)
+		want := `{"args":` + tc.args + `,"session":"cc-1"}`
+		if len(content) != 1 || content[0].(map[string]any)["text"] != want {
+			t.Errorf("%s = %v, want %s", tc.tool, res, want)
 		}
 	}
 }

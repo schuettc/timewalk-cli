@@ -120,13 +120,17 @@ func Commands() []Command {
 				"watch would print; under Claude Code it tells the session's `timewalk watch`\n" +
 				"over ~/.timewalk/run/<session>.sock when a game call succeeds.\n" +
 				"pi starts it from ~/.pi/agent/channels.json; the Claude Code plugin from\n" +
-				"its MCP server entry.",
+				"its MCP server entry.\n\n" +
+				"Hosted games use your default opponent or sole connection. Ask for a different\n" +
+				"opponent when starting a game, match or tournament, not when resuming one.\n" +
+				"Manage connections at https://play.timewalk.gg/you. Say \"play it here\" for\n" +
+				"in-session play instead; a refused start never switches plans.",
 			Group: GroupPlay,
 			Run:   runChannel,
 		},
 		{
 			Name:    "note",
-			Summary: "Leave a note on your game: what Claude got wrong, in your words",
+			Summary: "Leave a note on your game: what your opponent got wrong, in your words",
 			Usage:   "timewalk note <text> [--game <id>]",
 			Detail: "Keeps the note on the live game of the pi or Claude Code session it runs\n" +
 				"in, against the decision and turn the game is at; --game names a game instead,\n" +
@@ -249,8 +253,8 @@ func runHelp(args []string, out io.Writer) error {
 		return nil
 	}
 	var b strings.Builder
-	b.WriteString("timewalk: play Magic against Claude, by invitation for now.\n")
-	b.WriteString("New here? https://play.timewalk.gg/ and https://github.com/schuettc/timewalk-cli/blob/main/docs/testers.md\n\n")
+	b.WriteString("timewalk: play Magic by invitation. Claude is available to invited players; ChatGPT is restricted to the designated tester.\n")
+	b.WriteString("New here? https://play.timewalk.gg/start and https://github.com/schuettc/timewalk-cli/blob/main/docs/testers.md\n\n")
 	b.WriteString("usage: timewalk <command> [args]\n")
 	byGroup := map[string][]Command{}
 	width := 0
