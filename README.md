@@ -1,6 +1,14 @@
 # timewalk-cli
 
-Play Magic against Claude: the `timewalk` command and the Claude Code plugin. Play is by invitation for now. The first way to play is in your browser: sign in at [play.timewalk.gg](https://play.timewalk.gg/), connect Claude and press Start game, as the [testers' guide](docs/testers.md) says. The rest of this page is for playing from Claude Code or pi, and for the command. The command also signs you in to timewalk and uploads and searches games.
+Play Magic in your browser by invitation. Claude is available to invited players; ChatGPT is restricted to the designated tester. You don't need the CLI or an API key to play on the site.
+
+1. [Sign in to timewalk](https://play.timewalk.gg/start), then connect an opponent on [You](https://play.timewalk.gg/you). For Claude, approve access and paste Claude's code back into timewalk. For ChatGPT, enter timewalk's temporary code on OpenAI's sign-in page and approve there.
+2. Choose a season and decks, or open Daily Shuffle. Check the opponent, model and plan on **Ready to play** before pressing **Start**. A shuffle keeps its decks and seed. Shared games use your subscription, not the sender's.
+3. Your opponent reads the deck's playbook and plays on the site. With both plans connected, save a default under **You → Opponents**. Otherwise timewalk uses your sole connection. A different choice at Start lasts for that game, best of three or entire tournament, including retries, sideboarding and later rounds. It doesn't change your default.
+
+Reconnect or disconnect each plan separately on You. A refused start won't switch plans or start a local game. For a usage limit, wait for the reset. See the [testers' guide](docs/testers.md) for details.
+
+The `timewalk` command signs you in to timewalk, uploads and searches games, and connects Claude Code or pi to the game's tools. That sign-in is separate from connecting an opponent.
 
 ## Install
 
@@ -26,9 +34,11 @@ Tokens are kept in `~/.timewalk/token.json` (mode 600) and refreshed under a
 lock on `token.json.lock`, so two processes never refresh at once.
 `TIMEWALK_TOKEN`, when set, is used instead of the file.
 
-## Play Claude from Claude Code
+## Play from Claude Code
 
-The browser is the first way to play, and needs none of this: see the testers' guide, [docs/testers.md](docs/testers.md). Play from Claude Code when you want Claude to run in your own session.
+Claude Code and pi start hosted games directly. Ask for a specific opponent up front or use your default. To check the plan before starting, use the browser instead.
+
+The channel forwards the site's tools. For a fresh `new_game` with `hosted: true` (including a shuffle or best of three), or when creating a run with `start_tournament`, omit `provider` for the default or specify `claude` or `openai` (restricted). Use `hosted: true` without `provider` on `new_game` with `match` or `tournament`. Never pass `hosted` to `start_tournament`. In-session play takes neither `hosted` nor `provider`. This choice doesn't affect Claude Code simulations or automated reviews.
 
 This repo is also a Claude Code plugin marketplace with one plugin, `timewalk` (`plugins/timewalk`): an MCP server that runs `timewalk channel` and carries the game's tools, the mod that runs `timewalk watch` and starts a turn when it is Claude's move, and the `playing-timewalk` skill. It needs the CLI above at 0.3.0 or later, signed in with `timewalk login`: that sign-in is the plugin's only one.
 
@@ -39,11 +49,11 @@ On macOS and Linux the installer, when run in a terminal, runs these two for you
 /plugin install timewalk@timewalk
 ```
 
-Then restart Claude Code and ask Claude for a game of timewalk. It starts a hosted game by default: Claude plays its seat on play.timewalk.gg on the Claude you connected there, gives you the board link, and the session stays free. With no Claude connected, it says where to connect it and plays the game in the session. Say "play it here" to have the session play Claude's seat: such a game belongs to the session that starts it, only that session gets its moves, and another session takes it over only when you ask it to (it calls `take_game`).
+Then restart Claude Code and ask Claude for a game of timewalk. It gives you the hosted game's board link and the session stays free. Say "play it here" to have the session play Claude's seat: such a game belongs to the session that starts it, only that session gets its moves, and another session takes it over only when you ask it to (it calls `take_game`).
 
 While a game the session plays is live, a band above the prompt shows it: the snapshot and decks, whose move it is, the life totals, the turn, the notes and the board link, then the result once it ends. `timewalk watch` keeps it in `~/.timewalk/live/<session>.json`. `/timewalk note <text>` leaves a note on the game (see [Notes on a game](#notes-on-a-game)). The plugin's one hooks module is `hooks/band.js`, which loads the generated `hooks/register.js` unchanged; its words are in `hooks/band-view.js`, tested by `test/band-view.test.mjs`.
 
-## Play Claude from pi
+## Play from pi
 
 The browser is the first way to play ([docs/testers.md](docs/testers.md)); this is for playing from pi. Install timewalk as above (or run `timewalk update`), sign in, and set pi up:
 
@@ -58,9 +68,9 @@ Then ask pi for a game of timewalk. As in Claude Code, it starts a hosted game b
 
 ## Contribute snapshots and playbooks
 
-Anyone who is a contributor (playing needs only a sign-in) can write a deck's playbook, revise one, fix a decklist, or capture a new snapshot, and send it to the maintainer, who reviews it and opens the pull request. For a small wording fix, use Suggest an edit on play.timewalk.gg. Every way in, and how to become a contributor, is at [play.timewalk.gg/contribute](https://play.timewalk.gg/contribute). You don't need the timewalk repo: the plugin's skills read its snapshots, atlas and archived sources through the timewalk tools. `timewalk status` says whether you are a contributor.
+Anyone who is a contributor can write a deck's playbook, revise one, fix a decklist, or capture a new snapshot, and send it to the maintainer, who reviews it and opens the pull request. For a small wording fix, use Suggest an edit on play.timewalk.gg. Every way in, and how to become a contributor, is at [play.timewalk.gg/contribute](https://play.timewalk.gg/contribute). You don't need the timewalk repo: the plugin's skills read its snapshots, atlas and archived sources through the timewalk tools. `timewalk status` says whether you are a contributor.
 
-1. Install the plugin as for playing ([Claude Code](#play-claude-from-claude-code) or [pi](#play-claude-from-pi); in pi, `timewalk setup pi` installs only the playing skill, so also fetch `plugins/timewalk/skills/contribute-playbook/SKILL.md` and `contribute-snapshot/SKILL.md` from this repo into `~/.pi/agent/skills/<name>/SKILL.md`).
+1. Install the plugin as for playing ([Claude Code](#play-from-claude-code) or [pi](#play-from-pi); in pi, `timewalk setup pi` installs only the playing skill, so also fetch `plugins/timewalk/skills/contribute-playbook/SKILL.md` and `contribute-snapshot/SKILL.md` from this repo into `~/.pi/agent/skills/<name>/SKILL.md`).
 2. Ask Claude to draft or revise the playbook for `<deck>` (`contribute-playbook`), to fix the decklist for `<deck>`, or to capture a snapshot of `<format>` from `<dates>` (`contribute-snapshot`). It asks your handle once: claims from your own play are cited as yours, `[[player-<handle>]]`.
 3. Pages it reads that the archive doesn't hold yet are saved in `~/timewalk-contrib/<id>/sources/` and uploaded with the files. When you've read the draft, it submits it.
 
@@ -68,7 +78,7 @@ Anyone who is a contributor (playing needs only a sign-in) can write a deck's pl
 
 ## Notes on a game
 
-When Claude plays a move you think is wrong, say so in a note: it is kept on the game against the decision and turn the game is at, and the game's review reads it.
+When your opponent plays a move you think is wrong, say so in a note: it is kept on the game against the decision and turn the game is at, and the game's review reads it.
 
 ```sh
 timewalk note <text>                 # on this session's live game (in pi: !timewalk note ...)

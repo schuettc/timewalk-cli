@@ -74,8 +74,9 @@ func TestPluginSkills(t *testing.T) {
 			"new_game", "next_decision", "choose", "## Playing a game here", "reading-the-game.md",
 			"Call `my_deck` once", "Your hand stays private after the game too", "not to read your hand here",
 			"doesn't answer it: wait for the player's reply",
-			// A game is hosted by default; "play it here", or no Claude connected, plays it in the session.
-			"`hosted: true`", "play it here", "this session is free", "account dialog on play.timewalk.gg",
+			// A game is hosted by default; "play it here" plays it in the session.
+			"`hosted: true`", "play it here", "this session is free", "play.timewalk.gg/you",
+			"`provider: \"claude\"`", "`provider: \"openai\"`", "`start_tournament`", "Never retry locally",
 			"Don't call `my_deck`, don't read `reading-the-game.md`",
 		},
 		"contribute-playbook": {

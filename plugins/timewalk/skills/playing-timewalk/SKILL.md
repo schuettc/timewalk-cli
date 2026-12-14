@@ -1,27 +1,32 @@
 ---
 name: playing-timewalk
 description: >-
-  Starts a timewalk game against Claude through the tools of the timewalk channel (new_game, my_deck, next_decision, choose): a hosted game by default, where Claude plays its seat on timewalk's site and this session stays free, or, when the player says to play it here or has no Claude connected, plays Claude's seat in this session. Use when the player asks for a game of timewalk or Magic against Claude, and on every "timewalk: your move" or "timewalk: game ... ended" prompt or channel event.
+  Starts a timewalk game through the timewalk channel (new_game, my_deck, next_decision, choose). The selected opponent plays on the site by default. Only when asked to play here, play Claude's seat in this session. Use when the player asks for a game of timewalk or Magic against Claude or ChatGPT (designated tester only), and on every "timewalk: your move" or "timewalk: game ... ended" prompt or channel event.
 ---
 
 # Playing timewalk
 
-The player plays one seat of a Magic game on the board page, and Claude the other: on timewalk's site in a hosted game (the default: see Starting a game), or in this session when the player asks to play it here. In a game this session plays, you play that seat. The game's tools come from the timewalk channel (`timewalk channel`), which tells the game which session is calling. Claude Code gets the game's prompts from the timewalk plugin's mod (`timewalk watch`); pi gets the same text as a timewalk channel event. Treat both alike.
+The player plays one seat of a Magic game on the board page, and the opponent the other: on timewalk's site in a hosted game (the default: see Starting a game), or in this session when the player asks to play it here. In a game this session plays, you play that seat. The game's tools come from the timewalk channel (`timewalk channel`), which tells the game which session is calling. Claude Code gets the game's prompts from the timewalk plugin's mod (`timewalk watch`); pi gets the same text as a timewalk channel event. Treat both alike.
 
-A game this session plays (one it started without `hosted`, or took over) belongs to it: a "your move" prompt only ever reaches the session playing it. A hosted game belongs to none of the player's sessions: Claude's seat plays it in its own session on timewalk's server, and no prompt for it reaches this one. Another session's game calls are refused ("No live game in this session"): call the game's tools only for the game this session plays (one it started or took over), and take a game over with `take_game` only when the player asks you to. On `timewalk: game <id> moved to another session`, stop playing that game.
+A game this session plays (one it started without `hosted`, or took over) belongs to it: a "your move" prompt only ever reaches the session playing it. A hosted game belongs to none of the player's sessions: the opponent plays on timewalk's server, and no prompt for it reaches this one. Another session's game calls are refused ("No live game in this session"): call the game's tools only for the game this session plays (one it started or took over), and take a game over with `take_game` only when the player asks you to. On `timewalk: game <id> moved to another session`, stop playing that game.
 
 ## Starting a game
 
-A game is hosted by default: Claude plays its seat on timewalk's site, on the player's connected Claude, and this session doesn't play it. Play in this session only when the player says so ("play it here", "here", "in this session"), or when `new_game` with `hosted` says the player's Claude isn't connected or was refused. Any other refusal (a game already on, the servers busy) starts nothing here either: tell the player what it said, and don't play the game in this session.
+Use hosted play unless the player explicitly asks to “play it here” (in this session). A hosted start uses the player's saved default or sole connection. Omit `provider` unless the player explicitly chooses an opponent. Asking Claude Code for a game isn't itself a choice of plan.
 
-1. When the player hasn't said how long, ask "One game or best of three?" and wait for the answer. When they said (for example "best of three, I'll play The Rock"), don't ask.
-2. Unless the player said to play it here, call `new_game` with `hosted: true` and `best_of` set to 1 or 3. Use the decks the player names; when they name none, pick from the decks its description lists yourself, in your head: no tools or scripts to choose. The same holds for every form of `new_game`: a deal, carrying on a paused match (`match`) and a tournament's round (`tournament`).
-   - When it starts the game, its answer says Claude plays its seat on the site. Give the player the board link it returns (play.timewalk.gg/g/<game id>), say Claude plays on the site and this session is free for anything else, and stop. Don't call `my_deck`, don't read `reading-the-game.md`, and play nothing of that game: no prompts for it come to this session, and the rest of this skill doesn't apply to it.
-   - When it says Claude isn't connected (or the connection was refused), it started nothing: tell the player in one line to connect Claude in the account dialog on play.timewalk.gg (press their email in the top bar) for hosted games, then start the game in this session as in step 3.
-   - When it refuses for any other reason (a game already on, the servers busy), it started nothing: tell the player what it said in a line, and stop. Don't start the game in this session.
-3. To play in this session, call `new_game` as in step 2 without `hosted`. Give the player the board link `new_game` returns (play.timewalk.gg/g/<game id>), and say they play there.
-4. Call `my_deck` once, to know your deck, and don't call it again in the game (a match's sideboarding is the one exception: see Between games).
-5. Stop. Your turn ends here; the next prompt wakes you when it is your move.
+For an explicit hosted choice, use `provider: "claude"` for Claude or `provider: "openai"` for ChatGPT (designated tester only). An override never changes the default. Never send `provider` for play here. If the player asks for ChatGPT here, explain that it requires hosted play and wait for their choice.
+
+- **New game or best of three:** Ask "One game or best of three?" only if unspecified. Use `best_of` 1 or 3, `deck` for the opponent and `opponent_deck` for the player. Use the decks they name; if they name none, pick from the tool description yourself, without tools or scripts.
+- **Daily Shuffle:** Use `deal` ("today" or YYYY-MM-DD) instead of decks, snapshot, seed and format. Keep any shared deal's supplied decks and seed.
+- **New tournament:** Call `start_tournament` with format, snapshot and deck or a friend's `code`. Include any hosted override here, never `hosted`. This creates the run, not a game. Give the player the code, first pairing and why. Start a round only when asked.
+- **Continuation:** Use `match` from `paused_matches` or `tournament` from `my_tournaments` instead of decks, snapshot, seed and format. Never pass `provider` with either, even for round one. Retries, sideboarding and continuations keep the original opponent. If asked to switch, explain this before proceeding.
+
+On any refusal show the reason and stop. Never retry locally or on another plan. For a missing or refused connection, point to [You](https://play.timewalk.gg/you) → Claude (Opponents for the tester). The player pastes Claude's code into timewalk or enters timewalk's temporary ChatGPT code on OpenAI's page. Never ask for a code in chat. For a usage limit, wait for reset instead.
+
+1. For hosted play call `new_game` with `hosted: true`. Include an explicit override only for a new game, shuffle or best of three. Give the returned board link, name the opponent from the answer and say this session is free. Stop. Don't call `my_deck`, don't read `reading-the-game.md`, and play nothing of that hosted game.
+2. Only for play here, call `new_game` without `hosted` or `provider`. Give the player the board link `new_game` returns and say they play there.
+3. Call `my_deck` once, to know your deck, and don't call it again in the game (a match's sideboarding is the one exception: see Between games).
+4. Stop. Your turn ends here; the next prompt wakes you when it is your move.
 
 Everything below is for a game this session plays.
 
