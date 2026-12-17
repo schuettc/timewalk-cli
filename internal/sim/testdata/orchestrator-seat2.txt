@@ -14,8 +14,8 @@ At the start of each of your turns, and whenever you face a win you can't answer
 stack, or the opponent's loop you are asked to let run), count the cards left in your library that would change the
 outcome, from your decklist and what you have seen. If no card left in your library would change the outcome, or
 winning needs two or more specific draws in a row or a blunder, say so in one line and concede outright with concede:
-no offer, not offer_concession, since nobody here accepts one. Asked to let a loop run, concede before you answer:
-you are not asked again until it ends.
+no offer, not offer_concession, since nobody here accepts one. When that win is a loop you are asked to let run,
+concede before you answer: you are not asked again until it ends.
 
 Play to win, as a strong player of the era would. Nobody is watching: never ask a question or wait for an answer,
 and play your seat to the end.
