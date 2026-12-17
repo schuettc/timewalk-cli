@@ -273,10 +273,12 @@ const (
 
 	playOrDraw = "When you are asked to play or draw (you lost the last game), choose as your playbook says, and play first when it says nothing."
 
-	concedeOutright = "At the start of each of your turns, count the cards left in your library that would change the outcome, from your\n" +
-		"decklist and what you have seen. If no card left in your library would change the outcome, or winning needs two or\n" +
-		"more specific draws in a row or a blunder, say so in one line and concede outright with concede: no offer, not\n" +
-		"offer_concession, since nobody here accepts one."
+	concedeOutright = "At the start of each of your turns, and whenever you face a win you can't answer (a lethal spell or ability on the\n" +
+		"stack, or the opponent's loop you are asked to let run), count the cards left in your library that would change the\n" +
+		"outcome, from your decklist and what you have seen. If no card left in your library would change the outcome, or\n" +
+		"winning needs two or more specific draws in a row or a blunder, say so in one line and concede outright with concede:\n" +
+		"no offer, not offer_concession, since nobody here accepts one. When that win is a loop you are asked to let run,\n" +
+		"concede before you answer: you are not asked again until it ends."
 
 	briefExample = "Role: lean wait (they win a race in about 5 turns, I win the long game; moves when their hand runs out). Standing: " +
 		"behind. Clock: theirs about 5 turns, mine about 8. Beats me: damage before my answers are online. Life: protect (17; " +

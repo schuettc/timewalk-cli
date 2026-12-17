@@ -114,7 +114,7 @@ func golden(t *testing.T, name string) []byte {
 }
 
 // The prompts are timewalk-table's (testdata, written by its shared/play-text.ts
-// at 84e3cc1) with one change: a hosted next_decision that waited for the other
+// at 84e3cc1, its concede-outright text since widened to a loop the seat is asked to let run) with one change: a hosted next_decision that waited for the other
 // seat says "Not your move yet", and the seat calls it again.
 func hosted(ts string) string {
 	return strings.Replace(ts, "If next_decision says no\n   decision yet, call it again.",

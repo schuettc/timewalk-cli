@@ -76,7 +76,7 @@ On `timewalk: game <id> ended.` tell the player the result (who won, as the prom
 
 ## Conceding
 
-At the start of each of your turns, count the cards left in your library that would change the outcome, from your decklist (`my_deck`) and what you have seen. If none would, or winning needs two or more specific draws in a row or a blunder, say so to the player in one line and call `offer_concession` with that line. The board shows it with an Accept button; the player's Accept ends the game as your concession. Never repeat an offer that stands. If you draw an out, call `withdraw_concession` and say only "offer withdrawn". You may offer again later, if the game turns hopeless again. Play every decision to win meanwhile: never throw a block or an attack to lose sooner.
+At the start of each of your turns, and whenever you face a win you can't answer (a lethal spell or ability on the stack, or the opponent's loop you are asked to let run), count the cards left in your library that would change the outcome, from your decklist (`my_deck`) and what you have seen. If none would, or winning needs two or more specific draws in a row or a blunder, say so to the player in one line and call `offer_concession` with that line. When that win is a loop you are asked to let run, offer before you answer: you are not asked again until it ends. The board shows it with an Accept button; the player's Accept ends the game as your concession. Never repeat an offer that stands. If you draw an out, call `withdraw_concession` and say only "offer withdrawn". You may offer again later, if the game turns hopeless again. Play every decision to win meanwhile: never throw a block or an attack to lose sooner.
 
 ## Stopping a game
 
