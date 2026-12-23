@@ -38,6 +38,23 @@ func TestTheGuardPausesUntilTheLatestResetAtOrAbovePauseAt(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.346 names no utilization of its own: each window carries its own.
+func TestTheGuardReadsAWindowsUtilization(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 23, 0, 15, 0, 0, time.UTC)
+	at := func(week string) []string {
+		return []string{transcript(t, dir, "transcript-seat1.jsonl",
+			`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1798009200,"rateLimitType":"seven_day","unifiedWindows":{"seven_day":{"utilization":`+week+`,"resetsAt":1798009200,"status":"allowed"}}}}`+"\n")}
+	}
+	p, refused := Guard(at("0.71"), 0.7, now)
+	if refused || p == nil || p.ResetsAt != "2026-12-23T07:00:00.000Z" || p.Reason != "seat 1: seven_day utilization 0.71, at or above 0.7" {
+		t.Fatalf("pause = %+v, refused %t", p, refused)
+	}
+	if p, _ := Guard(at("0.69"), 0.7, now); p != nil {
+		t.Errorf("below pause_at: %+v", p)
+	}
+}
+
 func TestAPauseStandsUntilItsResetOrResume(t *testing.T) {
 	st := State{Dir: t.TempDir()}
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
