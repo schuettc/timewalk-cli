@@ -209,6 +209,12 @@ type RateLimit struct {
 	ResetsAt      int64    `json:"resetsAt"`
 	RateLimitType string   `json:"rateLimitType"`
 	Utilization   *float64 `json:"utilization"`
+	// UnifiedWindows are the windows the account is measured in, by name
+	// (seven_day), each with its own use and reset.
+	UnifiedWindows map[string]struct {
+		Utilization *float64 `json:"utilization"`
+		ResetsAt    int64    `json:"resetsAt"`
+	} `json:"unifiedWindows"`
 }
 
 // Result is how a game went.
