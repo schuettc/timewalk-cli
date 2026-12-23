@@ -13,7 +13,7 @@ import (
 // guard.go is the usage guard, ported from timewalk-table's
 // mcp/src/sim/guard.ts: after each game the runner reads the last
 // rate_limit_event in each seat's transcript. One that says rejected, or
-// whose utilization is at or above pause_at, stops the runner until the
+// whose utilization, or one of its windows' own, is at or above pause_at, stops the runner until the
 // event's reset: pause.json holds the reason and resetsAt, the runner starts
 // nothing while it stands, and it clears itself once resetsAt has passed
 // (`timewalk sim resume` clears it by hand).
@@ -53,20 +53,29 @@ func Guard(transcripts []string, pauseAt float64, now time.Time) (*Pause, bool) 
 		if kind == "" {
 			kind = "usage"
 		}
-		reason := ""
-		switch {
-		case info.Status == "rejected":
-			refused = true
-			reason = fmt.Sprintf("seat %s: %s usage rejected", seat, kind)
-		case info.Utilization != nil && *info.Utilization >= pauseAt:
-			reason = fmt.Sprintf("seat %s: %s utilization %s, at or above %s", seat, kind,
-				strconv.FormatFloat(*info.Utilization, 'f', -1, 64), strconv.FormatFloat(pauseAt, 'f', -1, 64))
-		}
-		if reason != "" && info.ResetsAt > 0 {
-			resets := isoTime(time.Unix(info.ResetsAt, 0))
+		call := func(reason string, resetsAt int64) {
+			if resetsAt <= 0 {
+				return
+			}
+			resets := isoTime(time.Unix(resetsAt, 0))
 			if pause == nil || resets > pause.ResetsAt {
 				pause = &Pause{Reason: reason, ResetsAt: resets, At: isoTime(now)}
 			}
+		}
+		used := func(kind string, utilization *float64, resetsAt int64) {
+			if utilization != nil && *utilization >= pauseAt {
+				call(fmt.Sprintf("seat %s: %s utilization %s, at or above %s", seat, kind,
+					strconv.FormatFloat(*utilization, 'f', -1, 64), strconv.FormatFloat(pauseAt, 'f', -1, 64)), resetsAt)
+			}
+		}
+		if info.Status == "rejected" {
+			refused = true
+			call(fmt.Sprintf("seat %s: %s usage rejected", seat, kind), info.ResetsAt)
+			continue
+		}
+		used(kind, info.Utilization, info.ResetsAt)
+		for name, window := range info.UnifiedWindows {
+			used(name, window.Utilization, window.ResetsAt)
 		}
 	}
 	return pause, refused
